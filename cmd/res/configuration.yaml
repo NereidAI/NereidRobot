@@ -1,0 +1,37 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+Writable:
+  LogLevel: INFO
+  # Initialize the map so credentials delivered through Keeper in non-secure
+  # deployments are merged into the SDK SecretProvider. Named secrets must
+  # never be committed to this repository.
+  InsecureSecrets: {}
+
+Service:
+  # Container deployments set SERVICE_HOST so core-command can call the
+  # service back by its network hostname.
+  Host: localhost
+  # Provisional port, pending EdgeX Foundry TSC assignment on contribution.
+  Port: 59993
+  StartupMsg: device-robot started
+
+MessageBus:
+  Optional:
+    ClientId: device-robot
+
+Device:
+  # Robot telemetry is streamed by connectors through the SDK async channel
+  # (not synchronous GET commands); GET returns the latest cached reading.
+  EnableAsyncReadings: true
+  AsyncBufferSize: 16
+  ProfilesDir: "./res/profiles"
+  DevicesDir: "./res/devices"
+
+# Service-specific custom configuration; the driver watches this section for
+# live Keeper updates. Transport connection parameters stay on each device's
+# Robot protocol properties so multiple robot families can coexist.
+Robot:
+  Limits:
+    # Maximum simultaneously admitted robot devices; 0 disables the limit.
+    MaxDevices: 64

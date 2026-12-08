@@ -1,0 +1,20 @@
+// Copyright (C) 2026 NereidAI
+// SPDX-License-Identifier: Apache-2.0
+//
+// Simulated robot. Router mode (the bridge default) so Zenoh clients such as
+// the Go device service can connect to 127.0.0.1:7447.
+{
+  // The compose port mapping publishes this on the loopback interface only.
+  listen: { endpoints: ["tcp/0.0.0.0:7447"] },
+
+  // Every connection is explicit; nothing is discovered across the LAN.
+  scouting: { multicast: { enabled: false } },
+
+  plugins: {
+    ros2dds: {
+      // The compose network is the DDS boundary. Do not set
+      // ros_localhost_only or ros_automatic_discovery_range here: 127.0.0.1
+      // inside a container would hide the ros2 container from the bridge.
+    },
+  },
+}

@@ -1,0 +1,25 @@
+// Copyright (C) 2026 NereidAI
+// SPDX-License-Identifier: Apache-2.0
+//
+// Runs ON the robot (native, no container): bridges the robot's DDS graph to
+// Zenoh so a workstation can attach to it. Start it with
+//   ROS_DISTRO=<distro> ~/.local/bin/zenoh-bridge-ros2dds -c ~/.config/zenoh/bridge.json5
+//
+// Dev-only: plaintext TCP on 7447, no authentication, no ACL. Bind it to a
+// trusted development network and stop it when you are done.
+{
+  plugins: {
+    ros2dds: {
+      // Prefix for every interface exported to Zenoh. The workstation keeps
+      // this prefix, so robot topics show up there as /bot1/<topic> and stay
+      // distinguishable from local ones.
+      namespace: "/bot1",
+    },
+  },
+
+  // Router mode is the bridge default; it accepts the workstation's -e link.
+  listen: { endpoints: ["tcp/0.0.0.0:7447"] },
+
+  // No ambient discovery: the workstation connects explicitly.
+  scouting: { multicast: { enabled: false } },
+}

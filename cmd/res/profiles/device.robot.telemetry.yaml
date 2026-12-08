@@ -1,0 +1,50 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Transport-neutral telemetry and command surface for one robot. Connector
+# implementations map their native data sources (ROS 2 topics, services, and
+# actions in production transports) onto these resource names.
+name: nereid-robot-telemetry
+manufacturer: NereidAI
+model: RobotTelemetry
+labels:
+  - nereid
+  - robot
+  - ros2
+description: Generic transport-neutral robot telemetry and command profile
+deviceResources:
+  - name: Connected
+    description: Transport session state reported by the connector
+    properties:
+      valueType: Bool
+      readWrite: "R"
+  - name: BatteryPercent
+    description: Latest reported battery state of charge in percent
+    properties:
+      valueType: Int32
+      readWrite: "R"
+  - name: State
+    description: Robot lifecycle state as reported by the connector
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: PowerVoltage
+    description: Latest power rail voltage in volts, for example wheeltec /PowerVoltage (std_msgs/Float32 widened to Float64)
+    properties:
+      valueType: Float64
+      readWrite: "R"
+  - name: PoseJSON
+    description: Latest pose as a JSON document, for example {"x":1,"y":0,"theta":0}
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: LastCommand
+    description: Payload of the most recent accepted write command
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: Command
+    description: Write to dispatch one actuation command to the robot
+    properties:
+      valueType: String
+      readWrite: "W"

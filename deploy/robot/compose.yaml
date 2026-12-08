@@ -1,0 +1,67 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+#
+# Co-located robot deployment: the Zenoh bridge and the EdgeX device
+# service run as containers on the same host as the native ROS 2 nodes.
+# DDS never leaves the host; Zenoh stays on host-internal addresses.
+# See README.md for the operating procedure.
+
+name: nereidrobot
+
+services:
+  # Sidecar bridge: the only container that participates in DDS. Host
+  # networking is mandatory, because DDS multicast discovery does not cross
+  # Docker network namespaces.
+  zenoh-bridge:
+    image: ${BRIDGE_IMAGE:-eclipse/zenoh-bridge-ros2dds:1.10.2}
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    environment:
+      ROS_DISTRO: ${ROS_DISTRO:-humble}
+      # Must equal the host ROS 2 nodes' domain; Humble defaults to 0.
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+    volumes:
+      # bridge.json5 = standalone host (loopback only);
+      # bridge.edgex.json5 = coexistence with an EdgeX compose network.
+      - ./${BRIDGE_CONFIG_FILE:-bridge.json5}:/etc/zenoh/bridge.json5:ro
+    command: ["-c", "/etc/zenoh/bridge.json5"]
+
+  # EdgeX device service, pure-Go static image. It joins the EdgeX compose
+  # network so keeper and the message bus resolve by their stack DNS names,
+  # mirroring every other EdgeX service (and NereidEdge) on this host. It
+  # reaches the host-network bridge through the EdgeX network gateway.
+  device-robot:
+    image: ${DEVICE_ROBOT_IMAGE:?set DEVICE_ROBOT_IMAGE in .env}
+    init: true
+    restart: unless-stopped
+    depends_on: [zenoh-bridge]
+    networks: [edgex]
+    # The image entrypoint discovers this container's default-route gateway
+    # (the host, where the host-network bridge listens) and maps it to the
+    # stable "zenoh-bridge" name in /etc/hosts at start time. No address is
+    # configured here, so re-addressing the EdgeX network needs no changes.
+    # Match the EdgeX stack convention: reachable from the host loopback for
+    # local debugging and the UI, while the LAN-facing interfaces stay closed.
+    # EdgeX peers reach the service over the edgex network regardless.
+    ports:
+      - "127.0.0.1:59993:59993"
+    environment:
+      # Service.Host is both the registered base address and, with an empty
+      # ServerBindAddr, the listen address. It must be the compose network
+      # alias, never localhost: other EdgeX containers call this service back
+      # over the edgex network. Keeper persists the value on first push, so
+      # it has to be correct before the very first start (see README.md).
+      SERVICE_HOST: ${SERVICE_HOST:-device-robot}
+      # The reference EdgeX stack runs non-secure (no Vault). A secure stack
+      # sets this to "true" and provisions the secrets token instead.
+      EDGEX_SECURITY_SECRET_STORE: ${EDGEX_SECURITY_SECRET_STORE:-false}
+    command:
+      - -cp=keeper.http://${EDGEX_KEEPER_HOST:-edgex-core-keeper}:59890
+      - --registry
+
+networks:
+  # Created and owned by the EdgeX compose stack; this project only attaches.
+  edgex:
+    external: true
+    name: ${EDGEX_NETWORK:-edgex_edgex-network}

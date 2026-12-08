@@ -1,0 +1,72 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+#
+# Local ROS 2 development harness, see docs/development/local-ros2.md.
+#   --profile local   simulated robot, DDS stays inside the compose network
+#   --profile robot   attach a real arm64 robot's Zenoh bridge to the container
+
+name: nereid-ros2-dev
+
+services:
+  ros2:
+    build:
+      context: .
+      args:
+        ROS_IMAGE: ${ROS_IMAGE:-ros:humble-ros-base}
+        ROS_DISTRO: ${ROS_DISTRO:-humble}
+        LOCAL_UID: ${LOCAL_UID:-1000}
+        LOCAL_GID: ${LOCAL_GID:-1000}
+    image: ${ROS2_DEV_IMAGE:-nereid-ros2-dev:local}
+    init: true
+    stdin_open: true
+    tty: true
+    working_dir: /ws
+    environment:
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-42}
+    volumes:
+      - ${ROS2_WS:-./ws}:/ws
+    networks: [rosnet]
+
+  # Simulated robot: DDS is local to the compose network, Zenoh is published
+  # on the workstation loopback only. The Go service connects to 127.0.0.1:7447.
+  bridge-local:
+    profiles: [local]
+    image: ${BRIDGE_IMAGE:-eclipse/zenoh-bridge-ros2dds:latest}
+    init: true
+    depends_on: [ros2]
+    environment:
+      # The bridge image ships no ROS installation; without this it assumes
+      # "iron" when mapping ros_discovery_info.
+      ROS_DISTRO: ${ROS_DISTRO:-humble}
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-42}
+    volumes:
+      - ./bridge-local.json5:/etc/zenoh/bridge.json5:ro
+    command: ["-c", "/etc/zenoh/bridge.json5"]
+    ports:
+      - 127.0.0.1:7447:7447
+    networks: [rosnet]
+
+  # Monitoring host: connects to the robot's Zenoh router and republishes its
+  # interfaces into the local DDS domain. No DDS crosses the host boundary.
+  bridge-robot:
+    profiles: [robot]
+    image: ${BRIDGE_IMAGE:-eclipse/zenoh-bridge-ros2dds:latest}
+    init: true
+    depends_on: [ros2]
+    environment:
+      ROS_DISTRO: ${ROS_DISTRO:-humble}
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-42}
+    volumes:
+      - ./bridge-robot.json5:/etc/zenoh/bridge.json5:ro
+    command:
+      - -c
+      - /etc/zenoh/bridge.json5
+      - -e
+      - tcp/${ROBOT_HOST:?set ROBOT_HOST in dev/ros2/.env}:7447
+    # No published port: the Go service talks Zenoh to the robot's own bridge,
+    # this one only exists to expose the robot's ROS graph inside this network.
+    networks: [rosnet]
+
+networks:
+  rosnet:
+    driver: bridge

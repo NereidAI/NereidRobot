@@ -1,0 +1,29 @@
+// Copyright (C) 2026 NereidAI
+// SPDX-License-Identifier: Apache-2.0
+//
+// Runs on the workstation, next to the ros2 container of compose.yaml
+// (--profile robot). It connects out to the robot's bridge and republishes the
+// robot's interfaces into the local container's DDS domain. DDS itself never
+// crosses the host boundary.
+//
+// Read-only by convention: the bridge imports everything the robot exports and
+// also exports whatever the container publishes, unprefixed, into the robot's
+// graph. Running a node or `ros2 topic pub` here can therefore reach the real
+// robot. Use --profile local to simulate; attach to observe.
+//
+// No `namespace` here: setting one makes the plugin look for its own prefix on
+// the Zenoh side, and the robot's /bot1/... exports then stop arriving.
+{
+  plugins: {
+    ros2dds: {
+      // Humble predates ROS_AUTOMATIC_DISCOVERY_RANGE; discovery stays at the
+      // distro default, which is already limited to the compose network.
+      ros_localhost_only: false,
+    },
+  },
+
+  listen: { endpoints: ["tcp/0.0.0.0:7447"] },
+
+  // No ambient discovery: the robot address is passed with -e.
+  scouting: { multicast: { enabled: false } },
+}
