@@ -8,7 +8,7 @@ go 1.27.3
 require (
 	github.com/edgexfoundry/device-sdk-go/v4 v4.0.2
 	github.com/edgexfoundry/go-mod-core-contracts/v4 v4.0.3
-	github.com/shabunin/tiny-zenoh-go v0.1.3
+	github.com/shabunin/tiny-zenoh-go v0.1.4
 )
 
 require (
