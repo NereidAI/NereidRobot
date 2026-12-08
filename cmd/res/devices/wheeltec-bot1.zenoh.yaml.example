@@ -1,0 +1,48 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Provisioning template for a wheeltec robot reached through a co-located
+# zenoh-bridge-ros2dds sidecar (ADR-003, ADR-004). Rename to *.yaml for
+# SDK auto-loading on startup, or POST the same device document to
+# core-metadata. The Endpoint uses the stable "zenoh-bridge" host name that
+# the image entrypoint maps to the host gateway discovered at start time;
+# never put a raw gateway IP here, since it changes with the EdgeX subnet.
+# Namespace matches the bridge namespace (/bot1).
+deviceList:
+  - name: wheeltec-bot1
+    profileName: nereid-robot-telemetry
+    description: Wheeltec chassis through the host Zenoh ROS 2 bridge
+    labels:
+      - nereid
+      - robot
+      - zenoh
+      - wheeltec
+    protocols:
+      Robot:
+        Kind: zenoh
+        Endpoint: tcp/zenoh-bridge:7447
+        Namespace: bot1
+        # Each entry binds one bridge key (<Namespace>/<Topic>) to a profile
+        # resource and names the ROS 2 message codec applied to the CDR
+        # payload. Codecs: string, bool, int32, float32, float64, odometry.
+        # MinIntervalMs throttles northbound emission (0 = every sample);
+        # MinDelta suppresses samples whose decoded value changed by less
+        # than the threshold (metres/radians for odometry, raw units
+        # otherwise). The read cache always keeps the newest value either way.
+        Subscriptions:
+          - Topic: odom
+            Resource: PoseJSON
+            Type: odometry
+            MinIntervalMs: 500
+            MinDelta: 0.01
+          - Topic: PowerVoltage
+            Resource: PowerVoltage
+            Type: float32
+            MinIntervalMs: 5000
+            MinDelta: 0.05
+        # Writable resources publish CDR back through the bridge. Codecs:
+        # twist (JSON geometry_msgs/Twist), string (std_msgs/String).
+        Writes:
+          - Topic: cmd_vel
+            Resource: Command
+            Type: twist

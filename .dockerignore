@@ -1,0 +1,13 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+.git/
+.github/
+.tmp/
+dist/
+cmd/device-robot
+coverage.out
+*.md
+docs/
+.env
+.env.*

@@ -1,0 +1,24 @@
+// Copyright (C) 2026 NereidAI
+// SPDX-License-Identifier: Apache-2.0
+//
+// Sidecar bridge configuration for the co-located deployment (ADR-003).
+// The container runs with host networking, so 127.0.0.1 below is the robot
+// host loopback, shared with the device-robot container.
+{
+  plugins: {
+    ros2dds: {
+      // Stable Zenoh key prefix for every interface of this robot. Keep it
+      // unique per robot when robots are federated into one Zenoh network
+      // later; the connector subscribes under this prefix.
+      namespace: "/bot1",
+    },
+  },
+
+  // Loopback only: the co-located device-robot container is the sole client.
+  // Nothing is exposed on the robot's LAN interfaces, so no TLS or
+  // authentication is needed for this hop.
+  listen: { endpoints: ["tcp/127.0.0.1:7447"] },
+
+  // Explicit links only; no ambient Zenoh scouting on the host network.
+  scouting: { multicast: { enabled: false } },
+}

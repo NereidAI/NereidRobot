@@ -1,0 +1,39 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the Go coverage tool
+*.out
+
+*.log
+
+.idea/
+.vscode/
+.tmp/
+cmd/device-robot
+dist/
+
+# Local environment files with credentials; never commit real secrets
+.env
+.env.*
+!.env.example
+
+# Local build acceleration fragment (treaty §19.3); use local.mk.example
+/local.mk
+
+# Local ROS 2 colcon workspace for dev/ros2/compose.yaml
+/dev/ros2/ws/build/
+/dev/ros2/ws/install/
+/dev/ros2/ws/log/
+
+# Rendered bridge config carrying the locally discovered EdgeX gateway
+/deploy/robot/*.runtime.json5

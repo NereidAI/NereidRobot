@@ -1,0 +1,35 @@
+// Copyright (C) 2026 NereidAI
+// SPDX-License-Identifier: Apache-2.0
+//
+// Bridge configuration when an EdgeX compose stack shares the robot host.
+// The bridge container keeps host networking (DDS discovery requires it),
+// while the device-service container joins the EdgeX bridge network and
+// reaches the host through that network's gateway.
+//
+// This tracked file carries no addresses. render-bridge-config.sh replaces
+// the __EDGEX_GATEWAY__ placeholder with the gateway discovered from Docker
+// and writes the git-ignored bridge.edgex.runtime.json5 that compose mounts.
+// Both endpoints stay host-internal: loopback for native tooling, the EdgeX
+// gateway for containerized clients, neither reachable from the robot's LAN.
+{
+  plugins: {
+    ros2dds: {
+      // Stable Zenoh key prefix for every interface of this robot. Keep it
+      // unique per robot when robots are federated into one Zenoh network
+      // later; the connector subscribes under this prefix.
+      namespace: "/bot1",
+    },
+  },
+
+  listen: {
+    endpoints: [
+      "tcp/127.0.0.1:7447",
+      // Rendered at deploy time: the EdgeX network gateway discovered by
+      // render-bridge-config.sh (no address is tracked in git).
+      "tcp/__EDGEX_GATEWAY__:7447",
+    ],
+  },
+
+  // Explicit links only; no ambient Zenoh scouting on the host network.
+  scouting: { multicast: { enabled: false } },
+}

@@ -1,0 +1,31 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+#
+# Local build acceleration (root treaty §17, §19.3).
+#
+# Copy this file to local.mk and fill in the endpoints for a restricted or
+# regional network:
+#
+#     cp local.mk.example local.mk
+#
+# local.mk is git-ignored and must never be committed. With direct internet
+# access, leave it absent: every value stays empty, reproducing the pristine
+# upstream build that CI runs. This file only populates build variables; the
+# Makefile contains no push action regardless of its contents.
+
+# Go module proxy URL (empty = toolchain default). Regional networks that
+# cannot reach proxy.golang.org typically use https://goproxy.cn,direct .
+# A docker-container buildx builder does not inherit the host's `go env`, so
+# the value must be passed explicitly as a Docker build arg there.
+GOPROXY ?=
+
+# Alpine apk mirror URL without a trailing slash (empty = upstream CDN). The
+# Dockerfile replaces only the host part of dl-cdn.alpinelinux.org, so give a
+# host-root mirror, not its /alpine subpath:
+#   works: ALPINE_MIRROR = https://mirrors.huaweicloud.com
+#   404s:  ALPINE_MIRROR = https://mirrors.huaweicloud.com/alpine
+ALPINE_MIRROR ?=
+
+# Optional base-image overrides for a local mirror missing a specific tag.
+# BASE ?= golang:1.27.3-alpine3.24
+# RUNTIME_BASE ?= alpine:3.24.4
