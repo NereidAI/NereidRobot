@@ -5,6 +5,7 @@ package zenoh
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -57,6 +58,72 @@ func TestParseConfigValid(t *testing.T) {
 	write, ok := cfg.writes["Command"]
 	if !ok || write.keyExpr != "bot1/cmd_vel" || write.codec != writeCodecTwist {
 		t.Fatalf("write mapping = %+v, ok=%v", write, ok)
+	}
+}
+
+func TestSmallIntegerReadCodecs(t *testing.T) {
+	t.Parallel()
+
+	for _, codec := range []string{codecInt8, codecUInt8, codecInt16, codecUInt16} {
+		props := map[string]any{
+			PropertyEndpoint: "tcp/zenoh-bridge:7447",
+			PropertySubscriptions: []any{
+				map[string]any{
+					subPropertyTopic:    "status",
+					subPropertyResource: "StatusWord",
+					subPropertyType:     codec,
+				},
+			},
+		}
+		cfg, err := parseConfig(props)
+		if err != nil {
+			t.Fatalf("codec %s rejected: %v", codec, err)
+		}
+		if cfg.subscriptions[0].codec != codec {
+			t.Fatalf("parsed codec = %q, want %s", cfg.subscriptions[0].codec, codec)
+		}
+		entry, ok := readCodecs()[codec]
+		if !ok || entry.valueType != robot.ValueTypeInt32 {
+			t.Fatalf("codec %s must widen to %s, got %+v", codec, robot.ValueTypeInt32, entry)
+		}
+	}
+
+	names := readCodecNames()
+	for _, codec := range []string{codecInt8, codecUInt8, codecInt16, codecUInt16} {
+		if !slices.Contains(names, codec) {
+			t.Fatalf("readCodecNames missing %s: %v", codec, names)
+		}
+	}
+}
+
+func TestScalarWriteCodecs(t *testing.T) {
+	t.Parallel()
+
+	for _, codec := range []string{writeCodecBool, writeCodecInt32} {
+		props := map[string]any{
+			PropertyEndpoint: "tcp/zenoh-bridge:7447",
+			PropertySubscriptions: []any{
+				map[string]any{
+					subPropertyTopic:    "odom",
+					subPropertyResource: "PoseJSON",
+					subPropertyType:     codecOdometry,
+				},
+			},
+			PropertyWrites: []any{
+				map[string]any{
+					subPropertyTopic:    "safety",
+					subPropertyResource: "EmergencyStop",
+					subPropertyType:     codec,
+				},
+			},
+		}
+		cfg, err := parseConfig(props)
+		if err != nil {
+			t.Fatalf("write codec %s rejected: %v", codec, err)
+		}
+		if got := cfg.writes["EmergencyStop"].codec; got != codec {
+			t.Fatalf("parsed write codec = %q, want %s", got, codec)
+		}
 	}
 }
 

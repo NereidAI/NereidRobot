@@ -40,18 +40,28 @@ const (
 // not the EdgeX value type, because one message (for example Odometry) can
 // reduce into a String resource.
 const (
-	codecString   = "string"   // std_msgs/String -> String
-	codecBool     = "bool"     // std_msgs/Bool -> Bool
-	codecInt32    = "int32"    // std_msgs/Int32 -> Int32
-	codecFloat32  = "float32"  // std_msgs/Float32 -> Float64 (widened)
-	codecFloat64  = "float64"  // std_msgs/Float64 -> Float64
-	codecOdometry = "odometry" // nav_msgs/Odometry -> PoseJSON string
+	codecString   = "string"     // std_msgs/String -> String
+	codecBool     = "bool"       // std_msgs/Bool -> Bool
+	codecInt8     = "int8"       // std_msgs/Int8 -> Int32 (widened)
+	codecUInt8    = "uint8"      // std_msgs/UInt8 -> Int32 (widened)
+	codecInt16    = "int16"      // std_msgs/Int16 -> Int32 (widened)
+	codecUInt16   = "uint16"     // std_msgs/UInt16 -> Int32 (widened)
+	codecInt32    = "int32"      // std_msgs/Int32 -> Int32
+	codecFloat32  = "float32"    // std_msgs/Float32 -> Float64 (widened)
+	codecFloat64  = "float64"    // std_msgs/Float64 -> Float64
+	codecOdometry = "odometry"   // nav_msgs/Odometry -> PoseJSON string
+	codecImu      = "imu"        // sensor_msgs/Imu -> JSON string
+	codecRange    = "range"      // sensor_msgs/Range -> JSON string
+	codecJoint    = "jointstate" // sensor_msgs/JointState -> JSON string
 )
 
-// Write codec names.
+// Write codec names. Scalar names intentionally reuse the read codec words;
+// the two registries are separate maps.
 const (
 	writeCodecTwist  = "twist"  // JSON twistCommand -> geometry_msgs/Twist
 	writeCodecString = "string" // raw payload -> std_msgs/String
+	writeCodecBool   = "bool"   // boolean string -> std_msgs/Bool
+	writeCodecInt32  = "int32"  // signed 32-bit integer string -> std_msgs/Int32
 )
 
 // subscription is one validated telemetry mapping.
@@ -86,12 +96,16 @@ type connectorConfig struct {
 	namespace     string
 	subscriptions []subscription
 	writes        map[string]writeMapping
+	actions       map[string]actionMapping
 }
 
 // parseConfig validates one device's Robot protocol properties before any
 // network resource is opened, matching the registered Factory contract.
 func parseConfig(props map[string]any) (connectorConfig, error) {
-	cfg := connectorConfig{writes: make(map[string]writeMapping)}
+	cfg := connectorConfig{
+		writes:  make(map[string]writeMapping),
+		actions: make(map[string]actionMapping),
+	}
 
 	endpoint, _ := props[PropertyEndpoint].(string)
 	cfg.endpoint = strings.TrimSpace(endpoint)
@@ -142,6 +156,27 @@ func parseConfig(props map[string]any) (connectorConfig, error) {
 				return cfg, fmt.Errorf("zenoh %s: resource %q is mapped more than once", PropertyWrites, mapping.resource)
 			}
 			cfg.writes[mapping.resource] = mapping
+		}
+	}
+
+	if rawActions, present := props[PropertyActions]; present {
+		actionList, err := coerceList(rawActions)
+		if err != nil {
+			return cfg, fmt.Errorf("zenoh %s %w", PropertyActions, err)
+		}
+		for i, item := range actionList {
+			entry, ok := item.(map[string]any)
+			if !ok {
+				return cfg, fmt.Errorf("zenoh %s[%d] must be a mapping", PropertyActions, i)
+			}
+			mapping, err := parseAction(entry, cfg.namespace)
+			if err != nil {
+				return cfg, fmt.Errorf("zenoh %s[%d]: %w", PropertyActions, i, err)
+			}
+			if _, dup := cfg.actions[mapping.name]; dup {
+				return cfg, fmt.Errorf("zenoh %s: action %q is mapped more than once", PropertyActions, mapping.name)
+			}
+			cfg.actions[mapping.name] = mapping
 		}
 	}
 	return cfg, nil
@@ -263,8 +298,8 @@ func parseWrite(entry map[string]any, namespace string) (writeMapping, error) {
 	if topic == "" || resource == "" || codec == "" {
 		return writeMapping{}, fmt.Errorf("%s, %s and %s are all required", subPropertyTopic, subPropertyResource, subPropertyType)
 	}
-	if codec != writeCodecTwist && codec != writeCodecString {
-		return writeMapping{}, fmt.Errorf("unknown write codec %q (supported: %s, %s)", codec, writeCodecTwist, writeCodecString)
+	if !knownWriteCodec(codec) {
+		return writeMapping{}, fmt.Errorf("unknown write codec %q (supported: %s)", codec, strings.Join(writeCodecNames(), ", "))
 	}
 	return writeMapping{
 		resource: resource,
@@ -283,10 +318,17 @@ func readCodecs() map[string]readCodec {
 	return map[string]readCodec{
 		codecString:   {robot.ValueTypeString, func(b []byte) (any, error) { return decodeString(b) }},
 		codecBool:     {robot.ValueTypeBool, decodeBool},
+		codecInt8:     {robot.ValueTypeInt32, decodeInt8},
+		codecUInt8:    {robot.ValueTypeInt32, decodeUInt8},
+		codecInt16:    {robot.ValueTypeInt32, decodeInt16},
+		codecUInt16:   {robot.ValueTypeInt32, decodeUInt16},
 		codecInt32:    {robot.ValueTypeInt32, decodeInt32},
 		codecFloat32:  {robot.ValueTypeFloat64, decodeFloat32},
 		codecFloat64:  {robot.ValueTypeFloat64, decodeFloat64},
 		codecOdometry: {robot.ValueTypeString, decodeOdometryJSON},
+		codecImu:      {robot.ValueTypeString, decodeImu},
+		codecRange:    {robot.ValueTypeString, decodeRange},
+		codecJoint:    {robot.ValueTypeString, decodeJointState},
 	}
 }
 
@@ -295,8 +337,38 @@ func knownReadCodec(name string) bool {
 	return ok
 }
 
+// KnownReadCodec reports whether name is a registered telemetry read codec.
+// It is exported so offline provisioning conformance checks validate vendor
+// templates against the same codec registry the connector uses at runtime.
+func KnownReadCodec(name string) bool {
+	return knownReadCodec(name)
+}
+
+func writeCodecNames() []string {
+	return []string{writeCodecTwist, writeCodecString, writeCodecBool, writeCodecInt32}
+}
+
+func knownWriteCodec(name string) bool {
+	for _, candidate := range writeCodecNames() {
+		if candidate == name {
+			return true
+		}
+	}
+	return false
+}
+
+// KnownWriteCodec reports whether name is a registered command write codec.
+func KnownWriteCodec(name string) bool {
+	return knownWriteCodec(name)
+}
+
 func readCodecNames() []string {
-	return []string{codecString, codecBool, codecInt32, codecFloat32, codecFloat64, codecOdometry}
+	return []string{
+		codecString, codecBool,
+		codecInt8, codecUInt8, codecInt16, codecUInt16, codecInt32,
+		codecFloat32, codecFloat64, codecOdometry,
+		codecImu, codecRange, codecJoint,
+	}
 }
 
 // normalizeKey strips a single leading/trailing slash so "/bot1/" and

@@ -1,0 +1,23 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Composition manifest consumed by cmd/profilegen. Each entry declares one
+# concrete EdgeX device profile (one device references exactly one profile)
+# and the ordered set of capability fragments merged into it. A device
+# declares the capability set it implements by selecting the matching
+# composition; adding a capability means adding a fragment and, when a new
+# combination is needed, one entry here.
+compositions:
+  - name: nereid-robot-base
+    output: device.robot.base.yaml
+    model: RobotBase
+    capabilities:
+      - robot-base
+    description: Base-only robot profile (connectivity, power, state, safety) for transports without navigation actions
+  - name: nereid-robot-telemetry
+    output: device.robot.telemetry.yaml
+    model: RobotTelemetry
+    capabilities:
+      - robot-base
+      - robot-nav
+    description: Full telemetry, command, and generic action profile for navigation-capable ROS-class robots

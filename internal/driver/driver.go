@@ -206,6 +206,12 @@ func (d *RobotDriver) HandleWriteCommands(deviceName string, _ map[string]models
 		if err != nil {
 			return fmt.Errorf("device %s resource %s payload must be a string: %w", deviceName, name, err)
 		}
+		if isActionResource(name) {
+			if err := d.handleActionWrite(ctx, rt, deviceName, name, payload); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := rt.connector.Write(ctx, robot.Command{Resource: name, Payload: payload}); err != nil {
 			return fmt.Errorf("write %s on device %s: %w", name, deviceName, err)
 		}

@@ -53,6 +53,8 @@ type Connector struct {
 
 	mu        sync.Mutex
 	last      map[string]robot.Reading
+	goals     map[string]mockGoal
+	goalSeq   uint64
 	connected bool
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
@@ -76,6 +78,7 @@ func NewConnector(props map[string]any, opts robot.Options) (robot.Connector, er
 		period: time.Duration(periodMs) * time.Millisecond,
 		opts:   opts,
 		last:   make(map[string]robot.Reading),
+		goals:  make(map[string]mockGoal),
 	}, nil
 }
 
