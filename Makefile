@@ -6,7 +6,7 @@
 # file means a pristine direct-internet build, as used by CI.
 -include local.mk
 
-.PHONY: build tidy unittest lint install-lint test vet fmt-check clean image docker-dev vendor
+.PHONY: build tidy unittest lint install-lint test vet fmt-check clean image docker-dev vendor profiles conformance
 
 # change the following boolean flag to enable or disable the Full RELRO (RELocation Read Only) for linux ELF (Executable and Linkable Format) binaries
 ENABLE_FULL_RELRO=true
@@ -83,6 +83,16 @@ GOFLAGS=-ldflags "-s -w -X github.com/edgexfoundry/device-robot.Version=$(VERSIO
 ifeq ($(ENABLE_PIE), true)
 GOFLAGS += -buildmode=pie
 endif
+
+# Regenerate concrete device profiles from capability fragments after a
+# fragment or compositions.yaml change. The golden test fails until run.
+profiles:
+	go run ./cmd/profilegen
+
+# Offline onboarding gate: validate every vendor template against the
+# generated profiles and the transport codec registries. No network access.
+conformance:
+	go run ./cmd/conformance
 
 build: $(MICROSERVICES)
 

@@ -9,6 +9,11 @@ ROS 2 robots to EdgeX; NereidEdge is the companion **application service**
 (northbound) that bridges EdgeX events to NereidLink over MQTT. NereidRobot
 itself never talks to NereidLink.
 
+This service connects generic robot systems to EdgeX; it does not implement
+robot behavior. The binding scope boundary, in/out-of-scope lists, and
+terminology rules live in [`scope.md`](scope.md), and every new feature is
+evaluated against that document first.
+
 ```text
 ROS 2 robot(s)
    │  DDS topics/services/actions
@@ -68,9 +73,10 @@ the same connector code; only the endpoint address and network mode differ.
 | EdgeX driver | `internal/driver` | `ProtocolDriver` lifecycle, command handling, async events, type mapping |
 | Connector boundary | `internal/robot` | Transport-neutral `Connector`, `Factory`, `Registry`, neutral reading/command types |
 | Mock transport | `internal/robot/mock` | Hardware-free deterministic connector for tests and local development |
-| Zenoh transport | `internal/robot/zenoh` | Pure-Go Zenoh client, CDR codecs, telemetry filters against a co-located ros2dds bridge |
+| Zenoh transport | `internal/robot/zenoh` | Pure-Go Zenoh client, CDR codecs, telemetry filters, request/reply and action invocation against a co-located ros2dds bridge |
 | Configuration | `internal/config` | The `Robot` custom config section with Keeper hot-reload |
-| Provisioning | `cmd/res/profiles`, `cmd/res/devices` | Device profile and example device YAML |
+| Provisioning | `internal/provisioning`, `cmd/profilegen` | Offline capability-fragment composition, profile generation, and template conformance checks |
+| Provisioning assets | `cmd/res/profiles`, `cmd/res/devices` | Capability fragments, generated profiles, and example device YAML |
 
 The dependency rule is one-directional: `cmd` → `driver` → `robot`; transport
 packages implement `robot` and register factories. No transport package may be
@@ -85,7 +91,10 @@ imported by `driver`, and `robot` must not import EdgeX modules.
    resources to the SDK async channel, dropping a batch only when the SDK
    buffer stays full for five seconds.
 3. Northbound GET commands return cached last values; never block on the
-   transport. Writes become `robot.Command` values handed to the connector.
+   transport. Plain writes become `robot.Command` values handed to the
+   connector; the generic Goal, GoalQuery, and GoalCancel writes are routed
+   to a connector's optional `robot.ActionConnector` contract, with every
+   state change emitted back through the cached GoalStatus reading.
 4. Device add/update/remove callbacks map 1:1 to connector
    create/replace/close; `ValidateDevice` constructs the connector (without
    connecting) so bad protocol properties fail before metadata admission.

@@ -39,3 +39,11 @@ is the bridge Zenoh listener reachable from the service container,
 `Namespace` matches the bridge namespace, `Subscriptions` bind bridge
 keys to profile resources with a CDR message codec, and `Writes` map
 writable resources back onto ROS 2 topics.
+
+Profiles are composed from capability fragments under
+`../profiles/capabilities/` (see its README). `nereid-robot-telemetry`
+is the base plus navigation composition used by the examples;
+`nereid-robot-base` is the base-only composition for robots without
+navigation. An offline conformance test checks that every template only
+references profile resources that exist, in the matching read/write
+direction, with registered codec names.

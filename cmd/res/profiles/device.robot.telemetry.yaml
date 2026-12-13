@@ -1,50 +1,89 @@
 # Copyright (C) 2026 NereidAI
 # SPDX-License-Identifier: Apache-2.0
 
-# Transport-neutral telemetry and command surface for one robot. Connector
-# implementations map their native data sources (ROS 2 topics, services, and
-# actions in production transports) onto these resource names.
+# Generated from capability fragments by cmd/profilegen. Do not edit;
+# update the corresponding fragment under capabilities/ and run make profiles.
+
 name: nereid-robot-telemetry
 manufacturer: NereidAI
 model: RobotTelemetry
 labels:
   - nereid
   - robot
-  - ros2
-description: Generic transport-neutral robot telemetry and command profile
+description: Full telemetry, command, and generic action profile for navigation-capable ROS-class robots
 deviceResources:
   - name: Connected
     description: Transport session state reported by the connector
     properties:
       valueType: Bool
-      readWrite: "R"
+      readWrite: R
   - name: BatteryPercent
     description: Latest reported battery state of charge in percent
     properties:
       valueType: Int32
-      readWrite: "R"
+      readWrite: R
   - name: State
     description: Robot lifecycle state as reported by the connector
     properties:
       valueType: String
-      readWrite: "R"
+      readWrite: R
+  - name: Charging
+    description: Whether the robot is currently charging, for example a vendor charging flag topic (std_msgs/Bool)
+    properties:
+      valueType: Bool
+      readWrite: R
+  - name: StatusWord
+    description: Vendor status or alarm word widened to a signed 32-bit integer; vendor semantics stay in the mapping template
+    properties:
+      valueType: Int32
+      readWrite: R
+  - name: OperatingMode
+    description: Vendor operating or safety mode widened to a signed 32-bit integer; value semantics are vendor-specific and stay in the mapping template
+    properties:
+      valueType: Int32
+      readWrite: R
   - name: PowerVoltage
-    description: Latest power rail voltage in volts, for example wheeltec /PowerVoltage (std_msgs/Float32 widened to Float64)
+    description: Latest power rail voltage in volts (std_msgs/Float32 widened to Float64)
     properties:
       valueType: Float64
-      readWrite: "R"
+      readWrite: R
+  - name: EmergencyStop
+    description: Write true to request the robot-side safety stop and false to clear it when the robot implementation supports clearing; the robot-side commander owns the fail-safe behavior
+    properties:
+      valueType: Bool
+      readWrite: W
   - name: PoseJSON
     description: Latest pose as a JSON document, for example {"x":1,"y":0,"theta":0}
     properties:
       valueType: String
-      readWrite: "R"
+      readWrite: R
   - name: LastCommand
     description: Payload of the most recent accepted write command
     properties:
       valueType: String
-      readWrite: "R"
+      readWrite: R
+  - name: Goal
+    description: 'Write one generic action goal as JSON: {"action":"<mapped action name>","payload":"<hex CDR goal body>"}; the resulting handle is emitted through GoalStatus'
+    properties:
+      valueType: String
+      readWrite: W
+  - name: GoalQuery
+    description: Write {"action":"<mapped action name>","id":"<32-char hex goal id>"} to fetch the current goal result; the refreshed state is emitted as a GoalStatus reading
+    properties:
+      valueType: String
+      readWrite: W
+  - name: GoalCancel
+    description: Write {"action":"<mapped action name>","id":"<32-char hex goal id>"} to request cancellation of one goal
+    properties:
+      valueType: String
+      readWrite: W
+  - name: GoalStatus
+    description: 'Latest action goal state as JSON: {"id","action","status","result"} where result holds the action-specific result body as hex CDR when terminal'
+    properties:
+      valueType: String
+      readWrite: R
   - name: Command
     description: Write to dispatch one actuation command to the robot
     properties:
       valueType: String
-      readWrite: "W"
+      readWrite: W

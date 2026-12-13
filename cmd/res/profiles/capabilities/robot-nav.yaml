@@ -1,0 +1,51 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Capability fragment: robot-nav.
+# Motion and action invocation resources for robots that expose navigation or
+# other ROS-style actions. Not loaded directly by the EdgeX SDK; merged by
+# cmd/profilegen through compositions.yaml. Action names and message types
+# stay in vendor mapping templates, never in these resource definitions.
+name: robot-nav
+manufacturer: NereidAI
+model: RobotCapability
+labels:
+  - nereid
+  - robot
+description: Transport-neutral navigation and generic action invocation capability
+deviceResources:
+  - name: PoseJSON
+    description: Latest pose as a JSON document, for example {"x":1,"y":0,"theta":0}
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: LastCommand
+    description: Payload of the most recent accepted write command
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: Goal
+    description: 'Write one generic action goal as JSON: {"action":"<mapped action name>","payload":"<hex CDR goal body>"}; the resulting handle is emitted through GoalStatus'
+    properties:
+      valueType: String
+      readWrite: "W"
+  - name: GoalQuery
+    description: 'Write {"action":"<mapped action name>","id":"<32-char hex goal id>"} to fetch the current goal result; the refreshed state is emitted as a GoalStatus reading'
+    properties:
+      valueType: String
+      readWrite: "W"
+  - name: GoalCancel
+    description: 'Write {"action":"<mapped action name>","id":"<32-char hex goal id>"} to request cancellation of one goal'
+    properties:
+      valueType: String
+      readWrite: "W"
+  - name: GoalStatus
+    description: 'Latest action goal state as JSON: {"id","action","status","result"} where result holds the action-specific result body as hex CDR when terminal'
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: Command
+    description: Write to dispatch one actuation command to the robot
+    properties:
+      valueType: String
+      readWrite: "W"

@@ -56,6 +56,37 @@ func (r *cdrReader) need(n int) error {
 	return nil
 }
 
+func (r *cdrReader) u8() (uint8, error) {
+	if err := r.need(1); err != nil {
+		return 0, err
+	}
+	v := r.buf[len(cdrLEHeader)+r.pos]
+	r.pos++
+	return v, nil
+}
+
+func (r *cdrReader) i8() (int8, error) {
+	v, err := r.u8()
+	//nolint:gosec // G115: intentional two's-complement reinterpretation of the CDR wire uint8.
+	return int8(v), err
+}
+
+func (r *cdrReader) u16() (uint16, error) {
+	r.align(2)
+	if err := r.need(2); err != nil {
+		return 0, err
+	}
+	v := binary.LittleEndian.Uint16(r.buf[len(cdrLEHeader)+r.pos:])
+	r.pos += 2
+	return v, nil
+}
+
+func (r *cdrReader) i16() (int16, error) {
+	v, err := r.u16()
+	//nolint:gosec // G115: intentional two's-complement reinterpretation of the CDR wire uint16.
+	return int16(v), err
+}
+
 func (r *cdrReader) u32() (uint32, error) {
 	r.align(4)
 	if err := r.need(4); err != nil {
@@ -129,6 +160,25 @@ func (r *cdrReader) skip(n int) error {
 	return nil
 }
 
+// cdrMaxSequenceLength bounds variable-length allocations so a malformed
+// length prefix cannot make the decoder allocate an oversized slice. Real
+// robot JointState messages carry a few dozen elements at most.
+const cdrMaxSequenceLength = 4096
+
+// sequenceLength reads the uint32 prefix of a CDR sequence (variable-length
+// array). Element alignment after the prefix is handled by the typed read
+// methods, which align relative to stream start like every other primitive.
+func (r *cdrReader) sequenceLength() (int, error) {
+	length, err := r.u32()
+	if err != nil {
+		return 0, err
+	}
+	if length > cdrMaxSequenceLength {
+		return 0, fmt.Errorf("CDR sequence length %d exceeds limit %d", length, cdrMaxSequenceLength)
+	}
+	return int(length), nil
+}
+
 // Decode functions turn one CDR payload into the Go value carried by a
 // robot.Reading. Keep this list aligned with the codec names in properties.go.
 
@@ -148,6 +198,47 @@ func decodeInt32(payload []byte) (any, error) {
 		return nil, err
 	}
 	return r.i32()
+}
+
+// decodeUInt8 reads std_msgs/UInt8 and widens to int32 so the neutral value
+// type surface stays limited to the types in the robot package.
+func decodeUInt8(payload []byte) (any, error) {
+	r, err := newCDRReader(payload)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.u8()
+	return int32(v), err
+}
+
+// decodeInt8 reads std_msgs/Int8 and widens to int32.
+func decodeInt8(payload []byte) (any, error) {
+	r, err := newCDRReader(payload)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.i8()
+	return int32(v), err
+}
+
+// decodeUInt16 reads std_msgs/UInt16 and widens to int32.
+func decodeUInt16(payload []byte) (any, error) {
+	r, err := newCDRReader(payload)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.u16()
+	return int32(v), err
+}
+
+// decodeInt16 reads std_msgs/Int16 and widens to int32.
+func decodeInt16(payload []byte) (any, error) {
+	r, err := newCDRReader(payload)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.i16()
+	return int32(v), err
 }
 
 // decodeFloat64 reads std_msgs/Float64.
@@ -269,6 +360,28 @@ func decodeOdometryJSON(payload []byte) (any, error) {
 		return nil, fmt.Errorf("encode PoseJSON: %w", err)
 	}
 	return string(raw), nil
+}
+
+// encodeCDRBool builds a std_msgs/Bool CDR payload: encapsulation header
+// followed by one boolean byte, where any non-zero value means true.
+func encodeCDRBool(v bool) []byte {
+	buf := make([]byte, len(cdrLEHeader)+1)
+	copy(buf[:len(cdrLEHeader)], cdrLEHeader[:])
+	if v {
+		buf[len(cdrLEHeader)] = 1
+	}
+	return buf
+}
+
+// encodeCDRInt32 builds a std_msgs/Int32 CDR payload: encapsulation header
+// followed by one 4-byte little-endian value, already aligned at stream
+// offset 0.
+func encodeCDRInt32(v int32) []byte {
+	buf := make([]byte, len(cdrLEHeader)+4)
+	copy(buf[:len(cdrLEHeader)], cdrLEHeader[:])
+	//nolint:gosec // G115: bit-preserving reinterpretation for the CDR wire uint32.
+	binary.LittleEndian.PutUint32(buf[len(cdrLEHeader):], uint32(v))
+	return buf
 }
 
 // encodeCDRString builds a std_msgs/String CDR payload. The length field

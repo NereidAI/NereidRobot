@@ -1,0 +1,8 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Only the process entry point (adapter/main.py) needs this package; the
+# framing modules and their unit tests run on the standard library alone.
+# Pin a release compatible with the deployed zenoh-bridge-ros2dds line
+# (bridge 1.10.x in the reference integration) at deployment time.
+eclipse-zenoh

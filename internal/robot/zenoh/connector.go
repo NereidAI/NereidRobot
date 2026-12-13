@@ -13,6 +13,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -50,12 +52,13 @@ type Connector struct {
 	started   bool
 	closed    bool
 	last      map[string]robot.Reading
+	goals     map[string]*goalState
 	connected bool
 	// lastEmit records the last reading per resource forwarded through Emit,
 	// used for MinIntervalMs throttling and MinDelta change filtering.
 	lastEmit map[string]emittedReading
 
-	session *tinyzenoh.Session
+	session zenohSession
 	subs    []*tinyzenoh.Subscriber
 
 	cancel context.CancelFunc
@@ -75,6 +78,7 @@ func NewConnector(props map[string]any, opts robot.Options) (robot.Connector, er
 		opts:     opts,
 		codecs:   readCodecs(),
 		last:     make(map[string]robot.Reading),
+		goals:    make(map[string]*goalState),
 		lastEmit: make(map[string]emittedReading),
 	}, nil
 }
@@ -105,7 +109,7 @@ func (c *Connector) Connect(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("open zenoh session to %s: %w", c.cfg.endpoint, err)
 	}
-	c.session = session
+	c.session = liveSession{session}
 
 	for i := range c.cfg.subscriptions {
 		sub := c.cfg.subscriptions[i]
@@ -247,24 +251,48 @@ func (c *Connector) Read(_ context.Context, resource string) (robot.Reading, err
 	return reading, nil
 }
 
+// buildWritePayload turns the string payload carried by every robot.Command
+// into the CDR bytes expected on the bridge key. EdgeX CommandValue values
+// arrive as their string representation, so scalar writes parse before
+// encoding. Keeping this free of session state makes the write contract
+// testable without a live bridge.
+func buildWritePayload(codec, payload string) ([]byte, error) {
+	switch codec {
+	case writeCodecString:
+		return encodeCDRString(payload), nil
+	case writeCodecTwist:
+		var twist twistCommand
+		if err := json.Unmarshal([]byte(payload), &twist); err != nil {
+			return nil, fmt.Errorf("twist command must be JSON: %w", err)
+		}
+		return encodeCDRTwist(twist), nil
+	case writeCodecBool:
+		v, err := strconv.ParseBool(strings.TrimSpace(payload))
+		if err != nil {
+			return nil, fmt.Errorf("bool command must be a boolean string: %w", err)
+		}
+		return encodeCDRBool(v), nil
+	case writeCodecInt32:
+		v, err := strconv.ParseInt(strings.TrimSpace(payload), 10, 32)
+		if err != nil {
+			return nil, fmt.Errorf("int32 command must be a signed 32-bit integer string: %w", err)
+		}
+		//nolint:gosec // G115: ParseInt with bitSize 32 guarantees v fits in int32.
+		return encodeCDRInt32(int32(v)), nil
+	default:
+		return nil, fmt.Errorf("unsupported write codec %q", codec)
+	}
+}
+
 // Write encodes one command and publishes it through the bridge.
 func (c *Connector) Write(_ context.Context, cmd robot.Command) error {
 	mapping, ok := c.cfg.writes[cmd.Resource]
 	if !ok {
 		return fmt.Errorf("zenoh resource %q is not writable", cmd.Resource)
 	}
-	var payload []byte
-	switch mapping.codec {
-	case writeCodecString:
-		payload = encodeCDRString(cmd.Payload)
-	case writeCodecTwist:
-		var twist twistCommand
-		if err := json.Unmarshal([]byte(cmd.Payload), &twist); err != nil {
-			return fmt.Errorf("twist command on %s must be JSON: %w", mapping.keyExpr, err)
-		}
-		payload = encodeCDRTwist(twist)
-	default:
-		return fmt.Errorf("unsupported write codec %q", mapping.codec)
+	payload, err := buildWritePayload(mapping.codec, cmd.Payload)
+	if err != nil {
+		return fmt.Errorf("encode command on %s: %w", mapping.keyExpr, err)
 	}
 	if err := c.session.Put(mapping.keyExpr, payload); err != nil {
 		return fmt.Errorf("publish %s: %w", mapping.keyExpr, err)

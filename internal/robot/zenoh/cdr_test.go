@@ -55,6 +55,62 @@ func TestDecodeScalarCDR(t *testing.T) {
 	}
 }
 
+func TestDecodeSmallIntegersCDR(t *testing.T) {
+	t.Parallel()
+
+	// Single-byte primitives sit at stream offset 0 with no padding.
+	if v, err := decodeUInt8(mustHexDecode(t, "00010000fa")); err != nil || v != int32(250) {
+		t.Fatalf("decodeUInt8 = %v, %v; want 250", v, err)
+	}
+	if v, err := decodeInt8(mustHexDecode(t, "0001000080")); err != nil || v != int32(-128) {
+		t.Fatalf("decodeInt8 = %v, %v; want -128", v, err)
+	}
+
+	// Two-byte primitives are 2-byte aligned. Payload: encaps header, one
+	// boolean byte, one alignment pad, then the uint16 at stream offset 2.
+	padded := mustHexDecode(t, "0001000001002a00")
+	r, err := newCDRReader(padded)
+	if err != nil {
+		t.Fatalf("reader: %v", err)
+	}
+	if _, err := r.boolean(); err != nil {
+		t.Fatalf("boolean: %v", err)
+	}
+	if v, err := r.u16(); err != nil || v != uint16(42) {
+		t.Fatalf("u16 after boolean = %v, %v; want 42 (2-byte alignment)", v, err)
+	}
+	if v, err := decodeUInt16(mustHexDecode(t, "00010000ffff")); err != nil || v != int32(65535) {
+		t.Fatalf("decodeUInt16 = %v, %v; want 65535", v, err)
+	}
+	if v, err := decodeInt16(mustHexDecode(t, "000100000080")); err != nil || v != int32(-32768) {
+		t.Fatalf("decodeInt16 = %v, %v; want -32768", v, err)
+	}
+
+	// Truncation must be reported, not zero-filled.
+	for name, decode := range map[string]func([]byte) (any, error){
+		"uint8":  decodeUInt8,
+		"int8":   decodeInt8,
+		"uint16": decodeUInt16,
+		"int16":  decodeInt16,
+	} {
+		if _, err := decode(mustHexDecode(t, "00010000")); err == nil {
+			t.Fatalf("decode%s accepted a header-only payload", name)
+		}
+	}
+	// A uint16 whose body is missing after the alignment pad following a
+	// boolean must fail at the bounds check, not read padding as data.
+	truncated, err := newCDRReader(mustHexDecode(t, "000100000100"))
+	if err != nil {
+		t.Fatalf("reader: %v", err)
+	}
+	if _, err := truncated.boolean(); err != nil {
+		t.Fatalf("boolean: %v", err)
+	}
+	if _, err := truncated.u16(); err == nil {
+		t.Fatal("u16 accepted a truncated aligned payload")
+	}
+}
+
 func TestDecodeOdometryCDR(t *testing.T) {
 	t.Parallel()
 
@@ -104,6 +160,65 @@ func TestDecodeRejectsBadEncapsulation(t *testing.T) {
 	}
 	if _, err := decodeBool([]byte{0x00, 0x01}); err == nil {
 		t.Fatal("a truncated payload must be rejected")
+	}
+}
+
+func TestEncodeCDRBoolAndInt32(t *testing.T) {
+	t.Parallel()
+
+	boolPayload := encodeCDRBool(true)
+	if len(boolPayload) != len(cdrLEHeader)+1 {
+		t.Fatalf("bool payload = %d bytes, want 5", len(boolPayload))
+	}
+	if got, err := decodeBool(boolPayload); err != nil || got != true {
+		t.Fatalf("bool round trip = %v, %v; want true", got, err)
+	}
+
+	intPayload := encodeCDRInt32(-42)
+	if len(intPayload) != len(cdrLEHeader)+4 {
+		t.Fatalf("int32 payload = %d bytes, want 8", len(intPayload))
+	}
+	if got, err := decodeInt32(intPayload); err != nil || got != int32(-42) {
+		t.Fatalf("int32 round trip = %v, %v; want -42", got, err)
+	}
+}
+
+func TestBuildWritePayload(t *testing.T) {
+	t.Parallel()
+
+	boolPayload, err := buildWritePayload(writeCodecBool, "true")
+	if err != nil {
+		t.Fatalf("bool payload: %v", err)
+	}
+	if got, err := decodeBool(boolPayload); err != nil || got != true {
+		t.Fatalf("written bool = %v, %v; want true", got, err)
+	}
+	if _, err := buildWritePayload(writeCodecBool, "garbage"); err == nil {
+		t.Fatal("invalid bool string must be rejected")
+	}
+
+	intPayload, err := buildWritePayload(writeCodecInt32, "-42")
+	if err != nil {
+		t.Fatalf("int32 payload: %v", err)
+	}
+	if got, err := decodeInt32(intPayload); err != nil || got != int32(-42) {
+		t.Fatalf("written int32 = %v, %v; want -42", got, err)
+	}
+	for _, bad := range []string{"", "garbage", "99999999999"} {
+		if _, err := buildWritePayload(writeCodecInt32, bad); err == nil {
+			t.Fatalf("int32 payload %q must be rejected", bad)
+		}
+	}
+
+	// Existing codecs keep working through the shared helper.
+	if _, err := buildWritePayload(writeCodecTwist, `{"linear":{"x":0.1}}`); err != nil {
+		t.Fatalf("twist payload: %v", err)
+	}
+	if _, err := buildWritePayload(writeCodecString, "hello"); err != nil {
+		t.Fatalf("string payload: %v", err)
+	}
+	if _, err := buildWritePayload("grpc", "x"); err == nil {
+		t.Fatal("unknown write codec must be rejected")
 	}
 }
 

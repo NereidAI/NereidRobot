@@ -1,0 +1,56 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Capability fragment: robot-base.
+# This file is not loaded directly by the EdgeX SDK (only top-level profile
+# files are). cmd/profilegen merges selected fragments into concrete device
+# profiles according to compositions.yaml. Resources here are generic and
+# free of vendor, kinematic, and middleware vocabulary.
+name: robot-base
+manufacturer: NereidAI
+model: RobotCapability
+labels:
+  - nereid
+  - robot
+description: Transport-neutral base capability shared by every robot (connectivity, power, state, safety)
+deviceResources:
+  - name: Connected
+    description: Transport session state reported by the connector
+    properties:
+      valueType: Bool
+      readWrite: "R"
+  - name: BatteryPercent
+    description: Latest reported battery state of charge in percent
+    properties:
+      valueType: Int32
+      readWrite: "R"
+  - name: State
+    description: Robot lifecycle state as reported by the connector
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: Charging
+    description: Whether the robot is currently charging, for example a vendor charging flag topic (std_msgs/Bool)
+    properties:
+      valueType: Bool
+      readWrite: "R"
+  - name: StatusWord
+    description: Vendor status or alarm word widened to a signed 32-bit integer; vendor semantics stay in the mapping template
+    properties:
+      valueType: Int32
+      readWrite: "R"
+  - name: OperatingMode
+    description: Vendor operating or safety mode widened to a signed 32-bit integer; value semantics are vendor-specific and stay in the mapping template
+    properties:
+      valueType: Int32
+      readWrite: "R"
+  - name: PowerVoltage
+    description: Latest power rail voltage in volts (std_msgs/Float32 widened to Float64)
+    properties:
+      valueType: Float64
+      readWrite: "R"
+  - name: EmergencyStop
+    description: Write true to request the robot-side safety stop and false to clear it when the robot implementation supports clearing; the robot-side commander owns the fail-safe behavior
+    properties:
+      valueType: Bool
+      readWrite: "W"
