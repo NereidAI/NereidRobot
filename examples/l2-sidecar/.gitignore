@@ -1,0 +1,6 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Python bytecode caches produced by local test runs.
+__pycache__/
+*.pyc

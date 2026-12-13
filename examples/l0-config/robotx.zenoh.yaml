@@ -1,0 +1,70 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# L0 demo: onboarding a new ROS 2 robot by configuration only.
+#
+# "robotx" is a fictional wheeled robot that already runs a
+# zenoh-plugin-ros2dds bridge with namespace /robotx. Every topic it exposes
+# uses a message type the service already has a codec for, so no Go code,
+# no service rebuild, and no new image are needed. The conformance test in
+# this directory (conformance_test.go) validates this file offline against
+# the generated profiles and the real codec registry.
+#
+# To activate it, copy or POST this document as an EdgeX device; the SDK
+# never auto-loads anything from the examples directory.
+deviceList:
+  - name: robotx-demo
+    profileName: nereid-robot-telemetry
+    description: L0 configuration-only onboarding demo for a generic ROS 2 robot
+    labels:
+      - nereid
+      - robot
+      - zenoh
+      - demo
+    protocols:
+      Robot:
+        Kind: zenoh
+        Endpoint: tcp/zenoh-bridge:7447
+        Namespace: robotx
+        # Each row binds one bridge key (<Namespace>/<Topic>) to a neutral
+        # profile resource and names an existing read codec.
+        Subscriptions:
+          - Topic: odom
+            Resource: PoseJSON
+            Type: odometry
+            MinIntervalMs: 500
+            MinDelta: 0.01
+          - Topic: battery_percent
+            Resource: BatteryPercent
+            Type: int32
+            MinIntervalMs: 1000
+            MinDelta: 1
+          - Topic: charging
+            Resource: Charging
+            Type: bool
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: alarm_word
+            # Vendor-specific UInt8 alarm; the neutral StatusWord resource
+            # carries it without any vendor vocabulary entering the profile.
+            Resource: StatusWord
+            Type: uint8
+            MinIntervalMs: 1000
+            MinDelta: 0
+        # Writes reuse the same codec registry; twist is the geometry_msgs
+        # Twist JSON encoding already shipped in the service.
+        Writes:
+          - Topic: cmd_vel
+            Resource: Command
+            Type: twist
+        # Action invocation is also configuration once an action server
+        # exists robot-side. Every action node must run with
+        # RMW_IMPLEMENTATION=rmw_cyclonedds_cpp to match the bridge.
+        # Actions:
+        #   - Action: NavigateToPose
+        #     SendGoal: navigate_to_pose/_action/send_goal
+        #     GetResult: navigate_to_pose/_action/get_result
+        #     CancelGoal: navigate_to_pose/_action/cancel_goal
+        #     Feedback: navigate_to_pose/_action/feedback
+        #     GoalCodec: raw-cdr
+        #     TimeoutMs: 5000
