@@ -24,9 +24,11 @@ deviceList:
         Namespace: bot1
         # Each entry binds one bridge key (<Namespace>/<Topic>) to a profile
         # resource and names the ROS 2 message codec applied to the CDR
-        # payload. Read codecs: string, bool, int8, uint8, int16, uint16,
-        # int32, float32, float64, odometry. Small integer codecs widen to
-        # the Int32 neutral value type. MinIntervalMs throttles northbound
+        # payload. Scalar read codecs: string, bool, int8, uint8, int16,
+        # uint16, int32, float32, float64. Structured read codecs: odometry,
+        # imu, range, jointstate; each reduces its ROS 2 message to a JSON
+        # document on a String resource. Small integer codecs widen to the
+        # Int32 neutral value type. MinIntervalMs throttles northbound
         # emission (0 = every sample); MinDelta suppresses samples whose
         # decoded value changed by less than the threshold (metres/radians
         # for odometry, raw units otherwise). The read cache always keeps
@@ -42,6 +44,48 @@ deviceList:
             Type: float32
             MinIntervalMs: 5000
             MinDelta: 0.05
+          - Topic: imu/data_raw
+            Resource: ImuJSON
+            Type: imu
+            # Raw topic runs near 20 Hz; cap northbound emission at 5 Hz.
+            MinIntervalMs: 200
+            MinDelta: 0
+          - Topic: joint_states
+            Resource: JointStateJSON
+            Type: jointstate
+            # Raw topic runs near 10 Hz; cap northbound emission at 2 Hz.
+            MinIntervalMs: 500
+            MinDelta: 0
+          - Topic: ultrasonic_data_A
+            Resource: RangeA
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_B
+            Resource: RangeB
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_C
+            Resource: RangeC
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_D
+            Resource: RangeD
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_E
+            Resource: RangeE
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_F
+            Resource: RangeF
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
           - Topic: robot_charging_flag
             Resource: Charging
             Type: bool

@@ -1,0 +1,57 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Capability fragment: robot-sensor.
+# This file is not loaded directly by the EdgeX SDK (only top-level profile
+# files are). cmd/profilegen merges selected fragments into concrete device
+# profiles according to compositions.yaml. Every value is a reduced JSON
+# document decoded by the structured sensor codecs (WP-02); vendor topic
+# names stay in the device mapping template, not in these resources.
+name: robot-sensor
+manufacturer: NereidAI
+model: RobotCapability
+labels:
+  - nereid
+  - robot
+description: Structured sensor telemetry (IMU, joint state, ranging channels) as reduced JSON documents
+deviceResources:
+  - name: ImuJSON
+    description: Reduced sensor_msgs/Imu JSON document with orientation quaternion, angular velocity, and linear acceleration; covariance arrays are not surfaced
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: JointStateJSON
+    description: Reduced sensor_msgs/JointState JSON document carrying the parallel name, position, velocity, and effort sequences
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: RangeA
+    description: Reduced sensor_msgs/Range JSON document for ranging channel A, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: RangeB
+    description: Reduced sensor_msgs/Range JSON document for ranging channel B, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: RangeC
+    description: Reduced sensor_msgs/Range JSON document for ranging channel C, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: RangeD
+    description: Reduced sensor_msgs/Range JSON document for ranging channel D, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: RangeE
+    description: Reduced sensor_msgs/Range JSON document for ranging channel E, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: RangeF
+    description: Reduced sensor_msgs/Range JSON document for ranging channel F, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: "R"

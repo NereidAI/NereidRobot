@@ -502,10 +502,11 @@ network-free.
   alignment offset assertions (f64 elements at stream offsets 32, 48,
   64), empty sequences, truncation, bad encapsulation headers, and an
   over-long sequence rejection.
-- No capability fragment or wheeltec template consumes the new codecs
-  yet: per the fragment rule, sensor resources are added when a real
-  binding exists (wheeltec ultrasonic Range, Lite3 IMU, later arm
-  JointState).
+- The `robot-sensor` capability fragment (ImuJSON, JointStateJSON,
+  RangeA..RangeF) now consumes the codecs, composed into the telemetry
+  profile and bound in the wheeltec template; see section 6.8 for the
+  live admission evidence. Lite3 IMU and later arm JointState reuse the
+  same resources without new codecs.
 
 ### 6.6 WP-13 implementation status (2026-12-13)
 
@@ -542,3 +543,48 @@ network-free.
   (DDS versus UDP on the physical Lite3), which has not been gathered.
   Starting the UDP connector before that evidence would violate the
   work package's own conditional rule.
+
+### 6.8 Live wheeltec sensor admission (2026-12-14)
+
+The merged image (WP-01/02/05/06/13) was admitted onto the physical
+wheeltec unit (192.168.123.109, key-based SSH). All changes are
+additive and read-only; no velocity or motion command was issued.
+
+Phase 1, service upgrade:
+
+- The robot pulls `ghcr.io/nereidai/nereidrobot:0.0.0-dev` directly, so
+  the merge-triggered dev publication is the distribution path; the
+  earlier docker tar load is no longer needed.
+- `docker compose up -d device-robot` recreated only the device
+  service. The bridge and EdgeX stack were untouched, the stored
+  profile was kept by the SDK ("exists, using the existing one"), and
+  the original two subscriptions resumed without a reading gap.
+
+Phase 2, sensor telemetry (EdgeX 4.0.2 keeps the `/api/v3` prefix):
+
+- The stored `nereid-robot-telemetry` profile accepted an additive
+  `PUT /deviceprofile` (request body is an array) growing from 7 to
+  17 resources; the device itself is updated through
+  `PATCH /device` with a partial DTO keyed by name (`PUT` returns 405).
+- Twelve subscriptions now run: the original odom and PowerVoltage
+  rows plus imu/data_raw -> ImuJSON (imu, 200 ms interval),
+  joint_states -> JointStateJSON (jointstate, 500 ms), six
+  ultrasonic_data_A..F -> RangeA..RangeF (range, 1000 ms),
+  robot_red_flag -> StatusWord (uint8), and robot_charging_flag ->
+  Charging (bool). Writes are unchanged.
+- Live evidence after restart: ImuJSON decodes full quaternion and
+  both vectors (linear acceleration z about 9.84 m/s^2) at a measured
+  4.4 Hz versus a 19.8 Hz raw topic; JointStateJSON decodes the four
+  wheel joints with empty velocity/effort sequences at 1.8 Hz versus
+  9.98 Hz raw; zero decode errors in the service log.
+- Range, StatusWord, and Charging subscriptions are established but
+  their topics are not currently publishing; data appears when the
+  vendor nodes emit.
+- Pre-change and post-change device/profile JSON snapshots and the
+  admission scripts are stored on the robot under
+  `~/nereidrobot/backup-20261214/`; rollback restores the snapshots
+  and recreates the container.
+
+The same resource names and bindings were back-ported into the
+`robot-sensor` capability fragment, the telemetry composition, and the
+shipped wheeltec template, which passes `make conformance`.

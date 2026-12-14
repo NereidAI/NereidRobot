@@ -8,10 +8,10 @@ legged, and arm capabilities). This directory resolves both requirements.
 
 ## Layout
 
-- `robot-base.yaml`, `robot-nav.yaml`, ...: capability fragments. Each
-  fragment owns a disjoint set of generic resources and is never loaded
-  directly by the EdgeX SDK (the SDK reads only top-level `*.yaml` files in
-  `cmd/res/profiles`, non-recursively).
+- `robot-base.yaml`, `robot-nav.yaml`, `robot-sensor.yaml`, ...:
+  capability fragments. Each fragment owns a disjoint set of generic
+  resources and is never loaded directly by the EdgeX SDK (the SDK reads
+  only top-level `*.yaml` files in `cmd/res/profiles`, non-recursively).
 - `compositions.yaml`: declares the concrete profiles, each as an ordered
   list of fragments plus its output file name. A device selects a capability
   set by referencing the matching composed profile in `profileName`.

@@ -10,7 +10,7 @@ model: RobotTelemetry
 labels:
   - nereid
   - robot
-description: Full telemetry, command, and generic action profile for navigation-capable ROS-class robots
+description: Full telemetry, command, generic action, and structured sensor profile for navigation-capable ROS-class robots
 deviceResources:
   - name: Connected
     description: Transport session state reported by the connector
@@ -87,3 +87,43 @@ deviceResources:
     properties:
       valueType: String
       readWrite: W
+  - name: ImuJSON
+    description: Reduced sensor_msgs/Imu JSON document with orientation quaternion, angular velocity, and linear acceleration; covariance arrays are not surfaced
+    properties:
+      valueType: String
+      readWrite: R
+  - name: JointStateJSON
+    description: Reduced sensor_msgs/JointState JSON document carrying the parallel name, position, velocity, and effort sequences
+    properties:
+      valueType: String
+      readWrite: R
+  - name: RangeA
+    description: Reduced sensor_msgs/Range JSON document for ranging channel A, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: R
+  - name: RangeB
+    description: Reduced sensor_msgs/Range JSON document for ranging channel B, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: R
+  - name: RangeC
+    description: Reduced sensor_msgs/Range JSON document for ranging channel C, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: R
+  - name: RangeD
+    description: Reduced sensor_msgs/Range JSON document for ranging channel D, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: R
+  - name: RangeE
+    description: Reduced sensor_msgs/Range JSON document for ranging channel E, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: R
+  - name: RangeF
+    description: Reduced sensor_msgs/Range JSON document for ranging channel F, for example one ultrasonic sensor
+    properties:
+      valueType: String
+      readWrite: R

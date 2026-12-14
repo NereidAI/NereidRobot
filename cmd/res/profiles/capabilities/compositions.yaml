@@ -20,4 +20,5 @@ compositions:
     capabilities:
       - robot-base
       - robot-nav
-    description: Full telemetry, command, and generic action profile for navigation-capable ROS-class robots
+      - robot-sensor
+    description: Full telemetry, command, generic action, and structured sensor profile for navigation-capable ROS-class robots
