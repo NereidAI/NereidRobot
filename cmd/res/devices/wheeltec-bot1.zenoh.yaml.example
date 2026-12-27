@@ -139,4 +139,5 @@ deviceList:
         #     CancelGoal: navigate_to_pose/_action/cancel_goal
         #     Feedback: navigate_to_pose/_action/feedback
         #     GoalCodec: raw-cdr
+        #     Navigation: true
         #     TimeoutMs: 5000

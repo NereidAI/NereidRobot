@@ -40,28 +40,30 @@ const (
 // not the EdgeX value type, because one message (for example Odometry) can
 // reduce into a String resource.
 const (
-	codecString   = "string"     // std_msgs/String -> String
-	codecBool     = "bool"       // std_msgs/Bool -> Bool
-	codecInt8     = "int8"       // std_msgs/Int8 -> Int32 (widened)
-	codecUInt8    = "uint8"      // std_msgs/UInt8 -> Int32 (widened)
-	codecInt16    = "int16"      // std_msgs/Int16 -> Int32 (widened)
-	codecUInt16   = "uint16"     // std_msgs/UInt16 -> Int32 (widened)
-	codecInt32    = "int32"      // std_msgs/Int32 -> Int32
-	codecFloat32  = "float32"    // std_msgs/Float32 -> Float64 (widened)
-	codecFloat64  = "float64"    // std_msgs/Float64 -> Float64
-	codecOdometry = "odometry"   // nav_msgs/Odometry -> PoseJSON string
-	codecImu      = "imu"        // sensor_msgs/Imu -> JSON string
-	codecRange    = "range"      // sensor_msgs/Range -> JSON string
-	codecJoint    = "jointstate" // sensor_msgs/JointState -> JSON string
+	codecString         = "string"          // std_msgs/String -> String
+	codecBool           = "bool"            // std_msgs/Bool -> Bool
+	codecInt8           = "int8"            // std_msgs/Int8 -> Int32 (widened)
+	codecUInt8          = "uint8"           // std_msgs/UInt8 -> Int32 (widened)
+	codecInt16          = "int16"           // std_msgs/Int16 -> Int32 (widened)
+	codecUInt16         = "uint16"          // std_msgs/UInt16 -> Int32 (widened)
+	codecInt32          = "int32"           // std_msgs/Int32 -> Int32
+	codecFloat32        = "float32"         // std_msgs/Float32 -> Float64 (widened)
+	codecFloat64        = "float64"         // std_msgs/Float64 -> Float64
+	codecOdometry       = "odometry"        // nav_msgs/Odometry -> PoseJSON string
+	codecImu            = "imu"             // sensor_msgs/Imu -> JSON string
+	codecRange          = "range"           // sensor_msgs/Range -> JSON string
+	codecJoint          = "jointstate"      // sensor_msgs/JointState -> JSON string
+	codecAssetReference = "asset_reference" // std_msgs/String -> ADR-0002 reference
 )
 
 // Write codec names. Scalar names intentionally reuse the read codec words;
 // the two registries are separate maps.
 const (
-	writeCodecTwist  = "twist"  // JSON twistCommand -> geometry_msgs/Twist
-	writeCodecString = "string" // raw payload -> std_msgs/String
-	writeCodecBool   = "bool"   // boolean string -> std_msgs/Bool
-	writeCodecInt32  = "int32"  // signed 32-bit integer string -> std_msgs/Int32
+	writeCodecTwist   = "twist"   // JSON twistCommand -> geometry_msgs/Twist
+	writeCodecString  = "string"  // raw payload -> std_msgs/String
+	writeCodecBool    = "bool"    // boolean string -> std_msgs/Bool
+	writeCodecInt32   = "int32"   // signed 32-bit integer string -> std_msgs/Int32
+	writeCodecTrigger = "trigger" // std_srvs/Trigger -> std_msgs/Bool
 )
 
 // subscription is one validated telemetry mapping.
@@ -88,6 +90,7 @@ type writeMapping struct {
 	// keyExpr is the full Zenoh key expression published on Write.
 	keyExpr string
 	codec   string
+	timeout time.Duration
 }
 
 // connectorConfig is the parsed, validated protocol-property schema.
@@ -175,6 +178,13 @@ func parseConfig(props map[string]any) (connectorConfig, error) {
 			}
 			if _, dup := cfg.actions[mapping.name]; dup {
 				return cfg, fmt.Errorf("zenoh %s: action %q is mapped more than once", PropertyActions, mapping.name)
+			}
+			if mapping.navigation {
+				for _, existing := range cfg.actions {
+					if existing.navigation {
+						return cfg, fmt.Errorf("zenoh %s: exactly one action may set %s", PropertyActions, actionPropertyNavigation)
+					}
+				}
 			}
 			cfg.actions[mapping.name] = mapping
 		}
@@ -316,19 +326,20 @@ type readCodec struct {
 
 func readCodecs() map[string]readCodec {
 	return map[string]readCodec{
-		codecString:   {robot.ValueTypeString, func(b []byte) (any, error) { return decodeString(b) }},
-		codecBool:     {robot.ValueTypeBool, decodeBool},
-		codecInt8:     {robot.ValueTypeInt32, decodeInt8},
-		codecUInt8:    {robot.ValueTypeInt32, decodeUInt8},
-		codecInt16:    {robot.ValueTypeInt32, decodeInt16},
-		codecUInt16:   {robot.ValueTypeInt32, decodeUInt16},
-		codecInt32:    {robot.ValueTypeInt32, decodeInt32},
-		codecFloat32:  {robot.ValueTypeFloat64, decodeFloat32},
-		codecFloat64:  {robot.ValueTypeFloat64, decodeFloat64},
-		codecOdometry: {robot.ValueTypeString, decodeOdometryJSON},
-		codecImu:      {robot.ValueTypeString, decodeImu},
-		codecRange:    {robot.ValueTypeString, decodeRange},
-		codecJoint:    {robot.ValueTypeString, decodeJointState},
+		codecString:         {robot.ValueTypeString, func(b []byte) (any, error) { return decodeString(b) }},
+		codecBool:           {robot.ValueTypeBool, decodeBool},
+		codecInt8:           {robot.ValueTypeInt32, decodeInt8},
+		codecUInt8:          {robot.ValueTypeInt32, decodeUInt8},
+		codecInt16:          {robot.ValueTypeInt32, decodeInt16},
+		codecUInt16:         {robot.ValueTypeInt32, decodeUInt16},
+		codecInt32:          {robot.ValueTypeInt32, decodeInt32},
+		codecFloat32:        {robot.ValueTypeFloat64, decodeFloat32},
+		codecFloat64:        {robot.ValueTypeFloat64, decodeFloat64},
+		codecOdometry:       {robot.ValueTypeString, decodeOdometryJSON},
+		codecImu:            {robot.ValueTypeString, decodeImu},
+		codecRange:          {robot.ValueTypeString, decodeRange},
+		codecJoint:          {robot.ValueTypeString, decodeJointState},
+		codecAssetReference: {robot.ValueTypeString, decodeAssetReference},
 	}
 }
 
@@ -345,7 +356,7 @@ func KnownReadCodec(name string) bool {
 }
 
 func writeCodecNames() []string {
-	return []string{writeCodecTwist, writeCodecString, writeCodecBool, writeCodecInt32}
+	return []string{writeCodecTwist, writeCodecString, writeCodecBool, writeCodecInt32, writeCodecTrigger}
 }
 
 func knownWriteCodec(name string) bool {

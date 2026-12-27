@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/edgexfoundry/device-robot/internal/capability"
 	"github.com/edgexfoundry/device-robot/internal/robot"
 )
 
@@ -65,5 +66,64 @@ func (c *Connector) CancelGoal(_ context.Context, action, goalID string) error {
 	return nil
 }
 
+// SendNavigationGoal records one canonical navigation goal as accepted.
+// The action name is the canonical navigation.goal identifier so Fleet and
+// Agent tests can exercise the navigation contract without a Nav2 server.
+func (c *Connector) SendNavigationGoal(_ context.Context, goal capability.NavigationGoal) (robot.GoalHandle, error) {
+	if !capability.ValidFrame(goal.Frame) {
+		return robot.GoalHandle{}, fmt.Errorf("navigation goal frame must be map or odom, got %q", goal.Frame)
+	}
+	c.mu.Lock()
+	c.goalSeq++
+	id := fmt.Sprintf("%032x", c.goalSeq)
+	c.goals[id] = mockGoal{action: capability.CapabilityNavigationGoal, status: string(robot.GoalStatusAccepted)}
+	c.mu.Unlock()
+	return robot.GoalHandle{ID: id, Action: capability.CapabilityNavigationGoal, Status: robot.GoalStatusAccepted}, nil
+}
+
+// GetNavigationGoalStatus advances the mock's deterministic lifecycle:
+// accepted -> executing -> succeeded. Terminal goals stay terminal.
+func (c *Connector) GetNavigationGoalStatus(_ context.Context, goalID string) (robot.GoalResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	goal, ok := c.goals[goalID]
+	if !ok || goal.action != capability.CapabilityNavigationGoal {
+		return robot.GoalResult{}, fmt.Errorf("mock connector has no navigation goal %q", goalID)
+	}
+	switch goal.status {
+	case string(robot.GoalStatusAccepted):
+		goal.status = string(robot.GoalStatusExecuting)
+	case string(robot.GoalStatusExecuting):
+		goal.status = string(robot.GoalStatusSucceeded)
+	}
+	c.goals[goalID] = goal
+	return robot.GoalResult{Status: robot.GoalStatus(goal.status)}, nil
+}
+
+// CancelNavigationGoal marks the named (or, when empty, the most recent
+// non-terminal) navigation goal canceled and returns the resolved ID.
+func (c *Connector) CancelNavigationGoal(_ context.Context, goalID string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if goalID == "" {
+		for id, goal := range c.goals {
+			if goal.action == capability.CapabilityNavigationGoal &&
+				goal.status != string(robot.GoalStatusSucceeded) &&
+				goal.status != string(robot.GoalStatusCanceled) {
+				goalID = id
+				break
+			}
+		}
+	}
+	goal, ok := c.goals[goalID]
+	if !ok || goal.action != capability.CapabilityNavigationGoal {
+		return "", fmt.Errorf("mock connector cannot cancel unknown navigation goal %q", goalID)
+	}
+	goal.status = string(robot.GoalStatusCanceled)
+	c.goals[goalID] = goal
+	return goalID, nil
+}
+
 // Compile-time guard that the mock satisfies the optional action contract.
 var _ robot.ActionConnector = (*Connector)(nil)
+var _ robot.NavigationGoalConnector = (*Connector)(nil)

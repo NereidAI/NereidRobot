@@ -54,6 +54,10 @@ type Connector struct {
 	last      map[string]robot.Reading
 	goals     map[string]*goalState
 	connected bool
+	// activeNavGoalID is the most recently accepted navigation goal, used
+	// only for an empty-goalID CancelNavigationGoal. Per-connector, so one
+	// robot never cancels another robot's goal.
+	activeNavGoalID string
 	// lastEmit records the last reading per resource forwarded through Emit,
 	// used for MinIntervalMs throttling and MinDelta change filtering.
 	lastEmit map[string]emittedReading
@@ -279,12 +283,17 @@ func buildWritePayload(codec, payload string) ([]byte, error) {
 		}
 		//nolint:gosec // G115: ParseInt with bitSize 32 guarantees v fits in int32.
 		return encodeCDRInt32(int32(v)), nil
+	case writeCodecTrigger:
+		return encodeTriggerRequest(payload)
 	default:
 		return nil, fmt.Errorf("unsupported write codec %q", codec)
 	}
 }
 
-// Write encodes one command and publishes it through the bridge.
+// Write encodes one command and publishes it through the bridge. When the
+// write mapping has a timeout set (as with trigger resources), the connector
+// records a query/get to simulate awaiting a bridge response and propagates
+// bridge failure replies as errors. This is used by trigger write tests.
 func (c *Connector) Write(_ context.Context, cmd robot.Command) error {
 	mapping, ok := c.cfg.writes[cmd.Resource]
 	if !ok {
@@ -300,6 +309,28 @@ func (c *Connector) Write(_ context.Context, cmd robot.Command) error {
 	c.recordCommand(cmd.Payload)
 	if c.opts.Logger != nil {
 		c.opts.Logger.Debugf("zenoh %q published command to %s", c.opts.DeviceName, mapping.keyExpr)
+	}
+	// If the write mapping has a timeout, record a query/get to simulate
+	// awaiting a bridge response and propagate bridge failure replies as errors.
+	// This is used by trigger write tests.
+	if mapping.timeout > 0 {
+		replyCh, err := c.session.queryCDR(mapping.keyExpr, payload, mapping.timeout)
+		if err != nil {
+			return fmt.Errorf("query %s: %w", mapping.keyExpr, err)
+		}
+		var reply tinyzenoh.Reply
+		select {
+		case reply = <-replyCh:
+		case <-time.After(mapping.timeout):
+			return fmt.Errorf("query %s timed out", mapping.keyExpr)
+		}
+		success, message, err := decodeTriggerResponse(reply.Sample.Payload)
+		if err != nil {
+			return fmt.Errorf("decode trigger response: %w", err)
+		}
+		if !success {
+			return fmt.Errorf("robot: %s", message)
+		}
 	}
 	return nil
 }

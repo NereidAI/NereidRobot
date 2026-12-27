@@ -1,0 +1,36 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Capability fragment: robot-map.
+# Generic mapping lifecycle and map-asset reference resources. This file is
+# not loaded directly by the EdgeX SDK; cmd/profilegen merges it into concrete
+# profiles. Robot-side service names, map formats, and storage details stay in
+# vendor mapping templates and ADR-0002, never in these resource names.
+name: robot-map
+manufacturer: NereidAI
+model: RobotCapability
+labels:
+  - nereid
+  - robot
+description: Mapping lifecycle commands and small map-asset reference events
+deviceResources:
+  - name: MapStart
+    description: Write an empty string or {} to start a mapping session; the robot may refuse while navigation owns the map frame
+    properties:
+      valueType: String
+      readWrite: "W"
+  - name: MapStop
+    description: Write an empty string or {} to stop mapping and release the map frame
+    properties:
+      valueType: String
+      readWrite: "W"
+  - name: MapSave
+    description: Write an empty string or {} to capture the current map as a new immutable version; repeated saves never overwrite an earlier version
+    properties:
+      valueType: String
+      readWrite: "W"
+  - name: MapAsset
+    description: Latest map artifact reference as compact ADR-0002 JSON with storage key, staging URL, content type, size, and SHA-256; map bytes never cross the readings path
+    properties:
+      valueType: String
+      readWrite: "R"

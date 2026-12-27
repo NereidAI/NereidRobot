@@ -1,0 +1,143 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Provisioning template for a wheeltec robot reached through a co-located
+# zenoh-bridge-ros2dds sidecar. Rename to *.yaml for
+# SDK auto-loading on startup, or POST the same device document to
+# core-metadata. The Endpoint uses the stable "zenoh-bridge" host name that
+# the image entrypoint maps to the host gateway discovered at start time;
+# never put a raw gateway IP here, since it changes with the EdgeX subnet.
+# Namespace matches the bridge namespace (/bot2).
+deviceList:
+  - name: wheeltec-bot2
+    profileName: nereid-robot-telemetry
+    description: Wheeltec chassis through the host Zenoh ROS 2 bridge
+    labels:
+      - nereid
+      - robot
+      - zenoh
+      - wheeltec
+    protocols:
+      Robot:
+        Kind: zenoh
+        Endpoint: tcp/zenoh-bridge:7447
+        Namespace: bot2
+        # Each entry binds one bridge key (<Namespace>/<Topic>) to a profile
+        # resource and names the ROS 2 message codec applied to the CDR
+        # payload. Scalar read codecs: string, bool, int8, uint8, int16,
+        # uint16, int32, float32, float64. Structured read codecs: odometry,
+        # imu, range, jointstate; each reduces its ROS 2 message to a JSON
+        # document on a String resource. Small integer codecs widen to the
+        # Int32 neutral value type. MinIntervalMs throttles northbound
+        # emission (0 = every sample); MinDelta suppresses samples whose
+        # decoded value changed by less than the threshold (metres/radians
+        # for odometry, raw units otherwise). The read cache always keeps
+        # the newest value either way.
+        Subscriptions:
+          - Topic: odom
+            Resource: PoseJSON
+            Type: odometry
+            MinIntervalMs: 500
+            MinDelta: 0.01
+          - Topic: PowerVoltage
+            Resource: PowerVoltage
+            Type: float32
+            MinIntervalMs: 5000
+            MinDelta: 0.05
+          - Topic: imu/data_raw
+            Resource: ImuJSON
+            Type: imu
+            # Raw topic runs near 20 Hz; cap northbound emission at 5 Hz.
+            MinIntervalMs: 200
+            MinDelta: 0
+          - Topic: joint_states
+            Resource: JointStateJSON
+            Type: jointstate
+            # Raw topic runs near 10 Hz; cap northbound emission at 2 Hz.
+            MinIntervalMs: 500
+            MinDelta: 0
+          - Topic: ultrasonic_data_A
+            Resource: RangeA
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_B
+            Resource: RangeB
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_C
+            Resource: RangeC
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_D
+            Resource: RangeD
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_E
+            Resource: RangeE
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: ultrasonic_data_F
+            Resource: RangeF
+            Type: range
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: robot_charging_flag
+            Resource: Charging
+            Type: bool
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: robot_red_flag
+            # Dock infrared marker found (vendor meaning); surfaced through
+            # the generic StatusWord resource.
+            Resource: StatusWord
+            Type: uint8
+            MinIntervalMs: 1000
+            MinDelta: 0
+          - Topic: chassis_security
+            # Control-direction topic in the vendor node: wheeltec_robot
+            # subscribes and maps non-zero values to a serial safety command
+            # for the chassis MCU. Observed here as a command echo rather
+            # than periodic telemetry, so it stays silent until a commander
+            # writes a mode change. Never map it to a connector Writes entry.
+            Resource: OperatingMode
+            Type: int8
+            MinIntervalMs: 1000
+            MinDelta: 0
+        # Writable resources publish CDR back through the bridge. Codecs:
+        # twist (JSON geometry_msgs/Twist), string (std_msgs/String),
+        # bool (std_msgs/Bool), int32 (std_msgs/Int32).
+        Writes:
+          - Topic: cmd_vel
+            Resource: Command
+            Type: twist
+        # EmergencyStop (writeCodec bool) is intentionally not bound yet:
+        # no emergency-stop ROS 2 topic exists on the wheeltec chassis. A
+        # robot-side commander must own the fail-safe and expose the topic
+        # before this mapping can be added; the profile resource already
+        # exists so the northbound contract is stable.
+        #
+        # Action invocation mappings (WP-05). Uncomment once an action server
+        # is running; every node offering one of these services must run with
+        # RMW_IMPLEMENTATION=rmw_cyclonedds_cpp so the CycloneDDS-based bridge
+        # can reach its queryables. GoalCodec raw-cdr means the Goal write
+        # payload is the action-specific goal body as a hex CDR string; the
+        # connector adds the shared SendGoal framing, goal UUID, result, and
+        # cancel handling. Northbound action writes use the robot-nav profile
+        # resources Goal, GoalQuery, and GoalCancel with JSON envelopes; the
+        # handle and result come back through the GoalStatus reading.
+        # Feedback is consumed through a normal Subscriptions entry on the
+        # feedback topic, not through this block.
+        # Actions:
+        #   - Action: NavigateToPose
+        #     SendGoal: navigate_to_pose/_action/send_goal
+        #     GetResult: navigate_to_pose/_action/get_result
+        #     CancelGoal: navigate_to_pose/_action/cancel_goal
+        #     Feedback: navigate_to_pose/_action/feedback
+        #     GoalCodec: raw-cdr
+        #     Navigation: true
+        #     TimeoutMs: 5000

@@ -49,3 +49,23 @@ deviceResources:
     properties:
       valueType: String
       readWrite: "W"
+  - name: LocomotionVelocity
+    description: Write locomotion velocity command (vx, vy, wz) in SI units
+    properties:
+      valueType: String
+      readWrite: "W"
+  - name: LocomotionStop
+    description: Write a soft stop command to zero the cmd_vel
+    properties:
+      valueType: String
+      readWrite: "W"
+  - name: NavigationStatus
+    description: Navigation goal status and progress
+    properties:
+      valueType: String
+      readWrite: "R"
+  - name: NavigationCancel
+    description: Cancel an active navigation goal
+    properties:
+      valueType: String
+      readWrite: "W"

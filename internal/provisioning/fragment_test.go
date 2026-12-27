@@ -27,7 +27,7 @@ func TestLoadCapabilityFragments(t *testing.T) {
 	}
 	wantBase := []string{
 		"Connected", "BatteryPercent", "State", "Charging",
-		"StatusWord", "OperatingMode", "PowerVoltage", "EmergencyStop",
+		"StatusWord", "OperatingMode", "PowerVoltage", "EmergencyStop", "StatusPose",
 	}
 	assertResourceSet(t, base, wantBase)
 
@@ -35,7 +35,7 @@ func TestLoadCapabilityFragments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFragment nav: %v", err)
 	}
-	wantNav := []string{"PoseJSON", "Command", "LastCommand", "Goal", "GoalQuery", "GoalCancel", "GoalStatus"}
+	wantNav := []string{"PoseJSON", "Command", "LastCommand", "Goal", "GoalQuery", "GoalCancel", "GoalStatus", "LocomotionVelocity", "LocomotionStop", "NavigationStatus", "NavigationCancel"}
 	assertResourceSet(t, nav, wantNav)
 
 	if err := ValidateFragment(base); err != nil {

@@ -47,6 +47,11 @@ deviceResources:
     properties:
       valueType: Float64
       readWrite: R
+  - name: StatusPose
+    description: Latest pose as {"x_m":1.0,"y_m":0.0,"theta_rad":0.0,"frame":"map"}
+    properties:
+      valueType: String
+      readWrite: R
   - name: EmergencyStop
     description: Write true to request the robot-side safety stop and false to clear it when the robot implementation supports clearing; the robot-side commander owns the fail-safe behavior
     properties:
@@ -84,6 +89,26 @@ deviceResources:
       readWrite: R
   - name: Command
     description: Write to dispatch one actuation command to the robot
+    properties:
+      valueType: String
+      readWrite: W
+  - name: LocomotionVelocity
+    description: Write locomotion velocity command (vx, vy, wz) in SI units
+    properties:
+      valueType: String
+      readWrite: W
+  - name: LocomotionStop
+    description: Write a soft stop command to zero the cmd_vel
+    properties:
+      valueType: String
+      readWrite: W
+  - name: NavigationStatus
+    description: Navigation goal status and progress
+    properties:
+      valueType: String
+      readWrite: R
+  - name: NavigationCancel
+    description: Cancel an active navigation goal
     properties:
       valueType: String
       readWrite: W
@@ -127,3 +152,13 @@ deviceResources:
     properties:
       valueType: String
       readWrite: R
+  - name: MediaCaptureStill
+    description: Capture one still image and emit an ADR-0002 reference event
+    properties:
+      valueType: String
+      readWrite: W
+  - name: MediaRecordClip
+    description: Record a bounded video clip and emit an ADR-0002 reference event
+    properties:
+      valueType: String
+      readWrite: W

@@ -150,6 +150,26 @@ func (r *cdrReader) cdrString() (string, error) {
 	return string(r.buf[start : start+int(length)-1]), nil
 }
 
+// cdrStringLimited reads a CDR string but limits the decoded length to maxLen.
+// It returns an error if the string exceeds the limit. This is used for
+// asset references and other bounded strings to prevent allocation attacks.
+func (r *cdrReader) cdrStringLimited(maxLen int) (string, error) {
+	length, err := r.u32()
+	if err != nil {
+		return "", err
+	}
+	actualLen := int(length) - 1 // exclude NUL terminator
+	if actualLen > maxLen {
+		return "", fmt.Errorf("CDR string length %d exceeds limit %d", actualLen, maxLen)
+	}
+	if err := r.need(int(length)); err != nil {
+		return "", err
+	}
+	start := len(cdrLEHeader) + r.pos
+	r.pos += int(length)
+	return string(r.buf[start : start+actualLen]), nil
+}
+
 // skip advances past n stream bytes without interpretation (for example
 // covariance arrays the connector does not map).
 func (r *cdrReader) skip(n int) error {

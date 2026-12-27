@@ -5,9 +5,12 @@ package zenoh
 
 import (
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"math"
 
+	"github.com/edgexfoundry/device-robot/internal/capability"
 	"github.com/edgexfoundry/device-robot/internal/robot"
 )
 
@@ -61,18 +64,106 @@ func appendEmptyHeader(dst []byte) []byte {
 	return appendCDRAlign(dst, 4)
 }
 
-// encodeSendGoalRequest builds an action_msgs/srv/SendGoal request: an empty
-// header, the 16-byte goal UUID, and the raw action-specific goal body. The
-// body is appended at an 8-byte-aligned offset so any goal type up to the
-// maximum CDR primitive alignment keeps its self-contained wire layout.
-func encodeSendGoalRequest(uuid [16]byte, goalBody []byte) []byte {
-	buf := make([]byte, 0, len(cdrLEHeader)+32+len(goalBody)+8)
+// encodeNavigationGoal builds a geometry_msgs/PoseStamped goal body for
+// nav2_msgs/NavigateToPose from the canonical capability NavigationGoal. The
+// returned bytes are the goal body only (the connector adds the shared
+// SendGoal framing and goal UUID). The header frame_id carries the canonical
+// frame ("map" or "odom") so the action server resolves the goal in the
+// requested frame; yaw is encoded as a unit quaternion.
+func encodeNavigationGoal(g capability.NavigationGoal) ([]byte, error) {
+	if math.IsNaN(g.XM) || math.IsInf(g.XM, 0) || math.IsNaN(g.YM) || math.IsInf(g.YM, 0) || math.IsNaN(g.ThetaRad) || math.IsInf(g.ThetaRad, 0) {
+		return nil, fmt.Errorf("navigation goal coordinates must be finite")
+	}
+	if !capability.ValidFrame(g.Frame) {
+		return nil, fmt.Errorf("navigation goal frame must be map or odom, got %q", g.Frame)
+	}
+	qx, qy, qz, qw := capability.QuaternionFromYaw(capability.NormalizeAngle(g.ThetaRad))
+	buf := make([]byte, 0, len(cdrLEHeader)+12+len(g.Frame)+7*8)
 	buf = append(buf, cdrLEHeader[:]...)
-	buf = appendEmptyHeader(buf)
-	buf = append(buf, uuid[:]...)
-	buf = appendCDRAlign(buf, 8)
-	buf = append(buf, goalBody...)
-	return buf
+	buf = appendLE32(buf, 0) // stamp.sec
+	buf = appendLE32(buf, 0) // stamp.nanosec
+	buf = appendCDRString(buf, g.Frame)
+	buf = appendF64(buf, g.XM)
+	buf = appendF64(buf, g.YM)
+	buf = appendF64(buf, 0) // z
+	buf = appendF64(buf, qx)
+	buf = appendF64(buf, qy)
+	buf = appendF64(buf, qz)
+	buf = appendF64(buf, qw)
+	return buf, nil
+}
+
+// appendF64 appends one little-endian float64 at the next 8-byte-aligned
+// stream offset, padding with zeros as needed.
+func appendF64(dst []byte, v float64) []byte {
+	dst = appendCDRAlign(dst, 8)
+	var b [8]byte
+	binary.LittleEndian.PutUint64(b[:], math.Float64bits(v))
+	return append(dst, b[:]...)
+}
+
+// appendCDRString appends one CDR string: uint32 length including the
+// terminating NUL, then the bytes.
+func appendCDRString(dst []byte, s string) []byte {
+	//nolint:gosec // G115: frame names are short validated strings.
+	dst = appendLE32(dst, uint32(len(s)+1))
+	dst = append(dst, s...)
+	return append(dst, 0)
+}
+
+// decodeNavigationGoal decodes a geometry_msgs/PoseStamped goal body back
+// into the canonical (x, y, theta, frame) tuple, for golden-vector tests
+// and any future goal echo inspection.
+func decodeNavigationGoal(payload []byte) (capability.NavigationGoal, error) {
+	r, err := newCDRReader(payload)
+	if err != nil {
+		return capability.NavigationGoal{}, err
+	}
+	if _, err := r.i32(); err != nil { // stamp.sec
+		return capability.NavigationGoal{}, err
+	}
+	if _, err := r.u32(); err != nil { // stamp.nanosec
+		return capability.NavigationGoal{}, err
+	}
+	frame, err := r.cdrString()
+	if err != nil {
+		return capability.NavigationGoal{}, fmt.Errorf("pose frame_id: %w", err)
+	}
+	x, err := r.f64()
+	if err != nil {
+		return capability.NavigationGoal{}, err
+	}
+	y, err := r.f64()
+	if err != nil {
+		return capability.NavigationGoal{}, err
+	}
+	if _, err := r.f64(); err != nil { // z
+		return capability.NavigationGoal{}, err
+	}
+	qx, err := r.f64()
+	if err != nil {
+		return capability.NavigationGoal{}, err
+	}
+	qy, err := r.f64()
+	if err != nil {
+		return capability.NavigationGoal{}, err
+	}
+	qz, err := r.f64()
+	if err != nil {
+		return capability.NavigationGoal{}, err
+	}
+	qw, err := r.f64()
+	if err != nil {
+		return capability.NavigationGoal{}, err
+	}
+	if !capability.ValidFrame(frame) {
+		return capability.NavigationGoal{}, fmt.Errorf("pose frame must be map or odom, got %q", frame)
+	}
+	return capability.NavigationGoal{
+		XM: x, YM: y,
+		ThetaRad: capability.YawFromQuaternion(qx, qy, qz, qw),
+		Frame:    frame,
+	}, nil
 }
 
 // sendGoalResponseBodySize is the fixed SendGoal_Response body: one boolean,
@@ -128,6 +219,20 @@ func encodeCancelGoalRequest(uuid [16]byte) []byte {
 	buf = appendLE32(buf, 1) // goals array length
 	buf = appendEmptyHeader(buf)
 	buf = append(buf, uuid[:]...)
+	return buf
+}
+
+// encodeSendGoalRequest builds an action_msgs/srv/SendGoal request: an empty
+// header, the 16-byte goal UUID, and the raw action-specific goal body. The
+// body is appended at an 8-byte-aligned offset so any goal type up to the
+// maximum CDR primitive alignment keeps its self-contained wire layout.
+func encodeSendGoalRequest(uuid [16]byte, goalBody []byte) []byte {
+	buf := make([]byte, 0, len(cdrLEHeader)+32+len(goalBody)+8)
+	buf = append(buf, cdrLEHeader[:]...)
+	buf = appendEmptyHeader(buf)
+	buf = append(buf, uuid[:]...)
+	buf = appendCDRAlign(buf, 8)
+	buf = append(buf, goalBody...)
 	return buf
 }
 
@@ -191,4 +296,24 @@ func goalUUIDFromHex(text string) ([16]byte, error) {
 	}
 	copy(uuid[:], raw)
 	return uuid, nil
+}
+
+// EncodeNavigationGoal builds a nav2_msgs/NavigateToPose goal body from the
+// canonical capability NavigationGoal. The returned bytes are the goal body
+// only (the connector adds the shared SendGoal framing, goal UUID, etc.).
+func EncodeNavigationGoal(g capability.NavigationGoal) ([]byte, error) {
+	return encodeNavigationGoal(g)
+}
+
+// decodeNavigationGoalStrict strictly parses a navigation goal JSON payload
+// into the canonical capability struct, applying angle normalization.
+func DecodeNavigationGoalStrict(raw []byte) (capability.NavigationGoal, error) {
+	goal, err := capability.ParseNavigationGoal(raw)
+	if err != nil {
+		return capability.NavigationGoal{}, err
+	}
+	// Ensure the angle is normalized (ParseNavigationGoal already does this,
+	// but we repeat it here for defense-in-depth).
+	goal.ThetaRad = capability.NormalizeAngle(goal.ThetaRad)
+	return goal, nil
 }

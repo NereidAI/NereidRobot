@@ -1,0 +1,25 @@
+# Copyright (C) 2026 NereidAI
+# SPDX-License-Identifier: Apache-2.0
+
+# Capability fragment: robot-media.
+# Still-image and clip capture capabilities. Resources are ADR-0002-
+# compatible reference events; bytes stay on the robot filesystem and are
+# staged by a separate producer outside the EdgeX device service.
+name: robot-media
+manufacturer: NereidAI
+model: RobotCapability
+labels:
+  - nereid
+  - robot
+description: Media capture still and clip capabilities for robots with imaging sensors
+deviceResources:
+  - name: MediaCaptureStill
+    description: Capture one still image and emit an ADR-0002 reference event
+    properties:
+      valueType: String
+      readWrite: "W"
+  - name: MediaRecordClip
+    description: Record a bounded video clip and emit an ADR-0002 reference event
+    properties:
+      valueType: String
+      readWrite: "W"
