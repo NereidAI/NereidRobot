@@ -49,6 +49,11 @@ deviceResources:
     properties:
       valueType: Float64
       readWrite: "R"
+  - name: StatusPose
+    description: Latest pose as {"x_m":1.0,"y_m":0.0,"theta_rad":0.0,"frame":"map"}
+    properties:
+      valueType: String
+      readWrite: "R"
   - name: EmergencyStop
     description: Write true to request the robot-side safety stop and false to clear it when the robot implementation supports clearing; the robot-side commander owns the fail-safe behavior
     properties:

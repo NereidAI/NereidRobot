@@ -21,4 +21,5 @@ compositions:
       - robot-base
       - robot-nav
       - robot-sensor
+      - robot-media
     description: Full telemetry, command, generic action, and structured sensor profile for navigation-capable ROS-class robots

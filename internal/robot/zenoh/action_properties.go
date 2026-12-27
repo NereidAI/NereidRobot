@@ -6,6 +6,7 @@ package zenoh
 import (
 	"encoding/hex"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,6 +24,9 @@ const (
 	actionPropertyFeedback   = "Feedback"
 	actionPropertyGoalCodec  = "GoalCodec"
 	actionPropertyTimeoutMs  = "TimeoutMs"
+	// actionPropertyNavigation binds the mapping to the canonical
+	// navigation.goal capability. Exactly one mapping per device may set it.
+	actionPropertyNavigation = "Navigation"
 )
 
 // goalCodecRawCDR treats GoalRequest.Payload as a hex string holding the
@@ -40,9 +44,10 @@ type actionMapping struct {
 	cancelGoal string
 	// feedback is the optional full key expression for the action feedback
 	// topic; empty means feedback is not subscribed.
-	feedback  string
-	goalCodec string
-	timeout   time.Duration
+	feedback   string
+	goalCodec  string
+	timeout    time.Duration
+	navigation bool
 }
 
 // goalCodecNames lists the accepted GoalCodec values.
@@ -97,6 +102,10 @@ func parseAction(entry map[string]any, namespace string) (actionMapping, error) 
 	if timeoutMs > 0 {
 		timeout = time.Duration(timeoutMs) * time.Millisecond
 	}
+	navigation, err := parseBoolProperty(entry[actionPropertyNavigation], actionPropertyNavigation)
+	if err != nil {
+		return actionMapping{}, err
+	}
 	mapping := actionMapping{
 		name:       name,
 		sendGoal:   joinKey(namespace, sendGoal),
@@ -104,11 +113,32 @@ func parseAction(entry map[string]any, namespace string) (actionMapping, error) 
 		cancelGoal: joinKey(namespace, cancelGoal),
 		goalCodec:  goalCodec,
 		timeout:    timeout,
+		navigation: navigation,
 	}
 	if feedback != "" {
 		mapping.feedback = joinKey(namespace, feedback)
 	}
 	return mapping, nil
+}
+
+// parseBoolProperty accepts an absent value (false), a YAML/JSON bool, or a
+// case-insensitive boolean string, matching EdgeX property decoding.
+func parseBoolProperty(raw any, name string) (bool, error) {
+	if raw == nil {
+		return false, nil
+	}
+	switch v := raw.(type) {
+	case bool:
+		return v, nil
+	case string:
+		parsed, err := strconv.ParseBool(strings.TrimSpace(v))
+		if err != nil {
+			return false, fmt.Errorf("%s must be a boolean, got %q", name, v)
+		}
+		return parsed, nil
+	default:
+		return false, fmt.Errorf("%s must be a boolean, got %T", name, raw)
+	}
 }
 
 // buildGoalBody turns a GoalRequest payload into the action-specific goal body

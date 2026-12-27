@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	"github.com/edgexfoundry/device-robot/internal/capability"
 	"github.com/edgexfoundry/device-robot/internal/robot"
 )
 
@@ -135,3 +136,162 @@ func (c *Connector) lookupGoal(action, goalID string) (goalState, actionMapping,
 // Compile-time guard that the Zenoh connector satisfies the optional action
 // contract alongside the base Connector contract.
 var _ robot.ActionConnector = (*Connector)(nil)
+var _ robot.NavigationGoalConnector = (*Connector)(nil)
+
+// navigationMapping resolves the unique action mapping bound to the
+// canonical navigation.goal capability. Failing closed on zero or multiple
+// bindings prevents a generic action from being silently treated as Nav2.
+func (c *Connector) navigationMapping() (string, actionMapping, error) {
+	name := ""
+	for candidate, mapping := range c.cfg.actions {
+		if !mapping.navigation {
+			continue
+		}
+		if name != "" {
+			return "", actionMapping{}, fmt.Errorf("multiple navigation actions bound; exactly one %s entry is required", actionPropertyNavigation)
+		}
+		name = candidate
+	}
+	if name == "" {
+		return "", actionMapping{}, fmt.Errorf("no navigation action is bound; set %s on the Nav2 action mapping", actionPropertyNavigation)
+	}
+	return name, c.cfg.actions[name], nil
+}
+
+// IsNavigationAction reports whether the named action mapping is bound to
+// the canonical navigation.goal capability.
+func (c *Connector) IsNavigationAction(action string) bool {
+	mapping, ok := c.cfg.actions[action]
+	return ok && mapping.navigation
+}
+
+// SendNavigationGoal submits one canonical navigation goal and returns the
+// handle. The goal body is encoded from the canonical NavigationGoal struct
+// into a PoseStamped CDR body. A server-side rejection is returned as a
+// handle with GoalStatusRejected, not as a transport error; only protocol
+// and encoding failures are errors.
+func (c *Connector) SendNavigationGoal(ctx context.Context, goal capability.NavigationGoal) (robot.GoalHandle, error) {
+	action, mapping, err := c.navigationMapping()
+	if err != nil {
+		return robot.GoalHandle{}, err
+	}
+	if goal.Frame == "" {
+		goal.Frame = "map"
+	}
+	goal.ThetaRad = capability.NormalizeAngle(goal.ThetaRad)
+	goalBody, err := encodeNavigationGoal(goal)
+	if err != nil {
+		return robot.GoalHandle{}, fmt.Errorf("navigation goal body: %w", err)
+	}
+	uuid, err := newGoalUUID()
+	if err != nil {
+		return robot.GoalHandle{}, err
+	}
+
+	reply, err := c.query(ctx, mapping.sendGoal, encodeSendGoalRequest(uuid, goalBody), mapping.timeout)
+	if err != nil {
+		return robot.GoalHandle{}, fmt.Errorf("navigation send_goal: %w", err)
+	}
+	accepted, err := decodeSendGoalResponse(reply)
+	if err != nil {
+		return robot.GoalHandle{}, fmt.Errorf("navigation send_goal response: %w", err)
+	}
+
+	status := robot.GoalStatusAccepted
+	if !accepted {
+		status = robot.GoalStatusRejected
+	}
+	id := goalUUIDToHex(uuid)
+	c.mu.Lock()
+	c.goals[id] = &goalState{action: action, uuid: uuid, status: status}
+	if status == robot.GoalStatusAccepted {
+		c.activeNavGoalID = id
+	}
+	c.mu.Unlock()
+
+	return robot.GoalHandle{ID: id, Action: action, Status: status}, nil
+}
+
+// GetNavigationGoalStatus fetches the current result of a previously sent
+// navigation goal and refreshes the lifecycle record.
+func (c *Connector) GetNavigationGoalStatus(ctx context.Context, goalID string) (robot.GoalResult, error) {
+	action, _, err := c.navigationMapping()
+	if err != nil {
+		return robot.GoalResult{}, err
+	}
+	state, mapping, err := c.lookupGoal(action, goalID)
+	if err != nil {
+		return robot.GoalResult{}, err
+	}
+
+	reply, err := c.query(ctx, mapping.getResult, encodeGetResultRequest(state.uuid), mapping.timeout)
+	if err != nil {
+		return robot.GoalResult{}, fmt.Errorf("navigation get_result: %w", err)
+	}
+
+	decoded, err := decodeGetResultResponse(reply)
+	if err != nil {
+		return robot.GoalResult{}, fmt.Errorf("navigation get_result response: %w", err)
+	}
+
+	c.mu.Lock()
+	if recorded, ok := c.goals[goalID]; ok {
+		recorded.status = decoded.status
+	}
+	if decoded.status == robot.GoalStatusSucceeded || decoded.status == robot.GoalStatusAborted || decoded.status == robot.GoalStatusCanceled {
+		if c.activeNavGoalID == goalID {
+			c.activeNavGoalID = ""
+		}
+	}
+	c.mu.Unlock()
+
+	return robot.GoalResult{
+		Status:  decoded.status,
+		Payload: hex.EncodeToString(decoded.body),
+	}, nil
+}
+
+// CancelNavigationGoal requests cancellation of one previously sent
+// navigation goal. An empty goalID cancels the connector's active navigation
+// goal. The goal only becomes GoalStatusCanceled once a later
+// GetNavigationGoalStatus confirms the terminal state.
+func (c *Connector) CancelNavigationGoal(ctx context.Context, goalID string) (string, error) {
+	action, _, err := c.navigationMapping()
+	if err != nil {
+		return "", err
+	}
+	if goalID == "" {
+		c.mu.Lock()
+		goalID = c.activeNavGoalID
+		c.mu.Unlock()
+		if goalID == "" {
+			return "", fmt.Errorf("no active navigation goal to cancel")
+		}
+	}
+	state, mapping, err := c.lookupGoal(action, goalID)
+	if err != nil {
+		return "", err
+	}
+
+	reply, err := c.query(ctx, mapping.cancelGoal, encodeCancelGoalRequest(state.uuid), mapping.timeout)
+	if err != nil {
+		return "", fmt.Errorf("navigation cancel_goal: %w", err)
+	}
+	code, err := decodeCancelGoalResponse(reply)
+	if err != nil {
+		return "", fmt.Errorf("navigation cancel_goal response: %w", err)
+	}
+	if code != 0 {
+		return "", fmt.Errorf("navigation cancel_goal rejected with return code %d", code)
+	}
+
+	c.mu.Lock()
+	if recorded, ok := c.goals[goalID]; ok {
+		recorded.status = robot.GoalStatusCanceling
+	}
+	c.mu.Unlock()
+
+	return goalID, nil
+}
+
+var _ robot.NavigationActionMatcher = (*Connector)(nil)
